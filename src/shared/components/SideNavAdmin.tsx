@@ -66,7 +66,7 @@ const SideNavAdmin = () => {
         Librería
       </NavLink>
       <NavLink
-        to="/dashboard/skills"
+        to="/admin/routines"
         onClick={() => setIsOpen(false)}
         className={({ isActive }) =>
           `flex items-center gap-3 rounded-xl px-3 py-3 text-sm transition ${
@@ -77,17 +77,12 @@ const SideNavAdmin = () => {
         }
       >
         <svg viewBox="0 0 24 24" fill="none" className="size-5" aria-hidden="true">
-          <path
-            d="M5 4.75h11.5A2.5 2.5 0 0 1 19 7.25v12H7.5A2.5 2.5 0 0 1 5 16.75v-12Z"
-            stroke="currentColor"
-            strokeWidth="1.7"
-          />
-          <path d="M5 16.5A2.5 2.5 0 0 1 7.5 14H19" stroke="currentColor" strokeWidth="1.7" />
+          <path d="M4 5h16M4 12h16M4 19h16" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+          <circle cx="8" cy="5" r="1.5" fill="currentColor" />
+          <circle cx="15" cy="12" r="1.5" fill="currentColor" />
+          <circle cx="10" cy="19" r="1.5" fill="currentColor" />
         </svg>
-        Biblioteca
-        <svg viewBox="0 0 24 24" fill="none" className="ml-auto size-4" aria-hidden="true">
-          <path d="M7 17 17 7M8 7h9v9" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        Rutinas
       </NavLink>
     </nav>
   );
@@ -136,10 +131,10 @@ const SideNavAdmin = () => {
       <div className="fixed inset-x-0 top-0 z-40 flex items-center justify-between border-b border-(--border-color) bg-(--background-color)/95 px-5 py-3 backdrop-blur lg:hidden">
         <Link to="/admin" className="flex items-center gap-2" onClick={() => setIsOpen(false)}>
           <span className="flex size-9 items-center justify-center rounded-xl bg-(--primary-color) font-black text-(--background-color)">
-            C
+            R
           </span>
           <span className="text-sm font-bold tracking-wide text-(--text-color)">
-            CALISTECH
+            Routesthenics
           </span>
         </Link>
         <button
@@ -177,10 +172,10 @@ const SideNavAdmin = () => {
       >
         <Link to="/admin" onClick={() => setIsOpen(false)} className="flex items-center gap-3 px-2">
           <span className="flex size-11 items-center justify-center rounded-2xl bg-(--primary-color) text-lg font-black text-(--background-color)">
-            C
+            R
           </span>
           <span>
-            <span className="block font-bold tracking-wide text-(--text-color)">CALISTECH</span>
+            <span className="block font-bold tracking-wide text-(--text-color)">Routesthenics</span>
             <span className="text-[10px] font-semibold tracking-[0.2em] text-(--subtext-color)">ADMIN STUDIO</span>
           </span>
         </Link>
@@ -196,11 +191,11 @@ const SideNavAdmin = () => {
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-72 flex-col border-r border-(--border-color) bg-(--tertiary-color) px-5 py-7 lg:flex">
         <Link to="/admin" className="flex items-center gap-3 px-2">
         <span className="flex size-11 items-center justify-center rounded-2xl bg-(--primary-color) text-lg font-black text-(--background-color)">
-          C
+          R
         </span>
         <span>
           <span className="block font-bold tracking-wide text-(--text-color)">
-            CALISTECH
+            Routesthenics
           </span>
           <span className="text-[10px] font-semibold tracking-[0.2em] text-(--subtext-color)">
             ADMIN STUDIO

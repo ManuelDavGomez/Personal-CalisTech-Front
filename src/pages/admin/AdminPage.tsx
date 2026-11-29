@@ -5,7 +5,11 @@ import SideNavAdmin from "../../shared/components/SideNavAdmin";
 const AdminPage = () => {
   const location = useLocation();
   const pageTitle =
-    location.pathname === "/admin/library" ? "Biblioteca" : "Resumen";
+    location.pathname === "/admin/library"
+      ? "Biblioteca"
+      : location.pathname === "/admin/routines"
+        ? "Rutinas"
+        : "Resumen";
 
   return (
     <article className="min-h-screen bg-(--background-color) text-(--text-color)">

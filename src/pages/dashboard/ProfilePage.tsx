@@ -58,7 +58,7 @@ const ProfilePage = () => {
     <div className="mx-auto max-w-5xl">
       {workoutsError && <p className="mb-5 text-sm text-red-300" role="alert">{workoutsError}</p>}
       <article className="relative overflow-hidden rounded-3xl border border-(--border-color) bg-(--secondary-color)">
-        <div className="h-32 bg-[linear-gradient(135deg,rgba(212,255,0,0.18),rgba(212,255,0,0.02)_55%,rgba(14,14,14,0.9))] sm:h-40" />
+        <div className="h-32 bg-gradient-to-r from-slate-900 to-sky-700 sm:h-40" />
         <div className="px-6 pb-7 sm:px-8">
           <div className="-mt-12 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end">

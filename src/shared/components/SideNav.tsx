@@ -150,10 +150,10 @@ const SideNav = () => {
       <div className="fixed inset-x-0 top-0 z-40 flex items-center justify-between border-b border-(--border-color) bg-(--background-color)/95 px-5 py-3 backdrop-blur lg:hidden">
         <a href="/dashboard" className="flex items-center gap-2">
           <span className="flex size-9 items-center justify-center rounded-xl bg-(--primary-color) font-black text-(--background-color)">
-            C
+            R
           </span>
           <span className="text-sm font-bold tracking-wide text-(--text-color)">
-            CALISTECH
+            Routesthenics
           </span>
         </a>
         <button

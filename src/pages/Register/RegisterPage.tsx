@@ -61,12 +61,12 @@ const RegisterPage = () => {
           <img
             src={Register_img}
             alt="Register Hero"
-            className="absolute inset-0 h-full w-full object-cover object-left opacity-35 mask-[linear-gradient(to_bottom,black_80%,transparent_100%)] md:mask-[linear-gradient(to_right,black_80%,transparent_100%)]"
+            className="absolute inset-0 h-full w-full object-cover object-left opacity-20 mask-[linear-gradient(to_bottom,black_80%,transparent_100%)] md:mask-[linear-gradient(to_right,black_80%,transparent_100%)]"
           />
           <div className="relative z-10 flex h-full flex-col justify-center gap-8 px-6 py-12 sm:px-10 lg:px-14">
             <section className="mx-auto max-w-lg lg:max-w-xl">
-              <p className="mb-4 inline-flex rounded-full py-2 text-sm uppercase tracking-[0.25em] text-(--primary-color)">
-                CalisTech
+              <p className="mb-4 inline-flex rounded-full py-2 text-sm uppercase tracking-[0.25em] text-(--text-color)">
+                Routesthenics
               </p>
               <h1 className="text-4xl font-semibold tracking-tight text-(--primary-color) sm:text-5xl">
                 DOMINA TU GRAVEDAD
@@ -88,7 +88,7 @@ const RegisterPage = () => {
               </div>
               <div>
                 <p className="text-3xl font-semibold text-(--primary-color)">
-                  AI Asistente
+                  Rutas de Skills
                 </p>
                 <p className="mt-2 text-sm text-(--subtext-color)">
                   Entrenamientos

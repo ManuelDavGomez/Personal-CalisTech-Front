@@ -2,6 +2,18 @@ import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch } from "../utils/api";
 
+export interface ExerciseRecord {
+  id: number | string;
+  nombre: string;
+  musculos: string[];
+  dificultad: string;
+  url_img: string;
+  categorias: string[];
+  pasos: string[];
+  descripcion: string;
+  materiales: string[];
+}
+
 type ExerciseFormState = {
   nombre: string;
   musculos: string;
@@ -24,12 +36,70 @@ const initialState: ExerciseFormState = {
   materiales: "",
 };
 
-const ExerciseForm = () => {
+const toFormState = (exercise: ExerciseRecord | null): ExerciseFormState =>
+  exercise
+    ? {
+        nombre: exercise.nombre,
+        musculos: exercise.musculos.join(", "),
+        dificultad: exercise.dificultad,
+        url_img: exercise.url_img,
+        categorias: exercise.categorias.join(", "),
+        pasos: exercise.pasos.join(", "),
+        descripcion: exercise.descripcion,
+        materiales: exercise.materiales.join(", "),
+      }
+    : initialState;
+
+const parseExerciseRecord = (value: unknown): ExerciseRecord | null => {
+  if (typeof value !== "object" || value === null) return null;
+  const record = value as Record<string, unknown>;
+  const isStringArray = (items: unknown): items is string[] =>
+    Array.isArray(items) && items.every((item) => typeof item === "string");
+
+  if (
+    (typeof record.id !== "number" && typeof record.id !== "string") ||
+    typeof record.nombre !== "string" ||
+    typeof record.dificultad !== "string" ||
+    (typeof record.url_img !== "string" && record.url_img !== null) ||
+    !isStringArray(record.musculos) ||
+    !isStringArray(record.categorias) ||
+    !isStringArray(record.pasos) ||
+    !isStringArray(record.materiales) ||
+    (typeof record.descripcion !== "string" && record.descripcion !== null)
+  ) {
+    return null;
+  }
+
+  return {
+    id: record.id,
+    nombre: record.nombre,
+    musculos: record.musculos,
+    dificultad: record.dificultad,
+    url_img: record.url_img || "",
+    categorias: record.categorias,
+    pasos: record.pasos,
+    descripcion: record.descripcion || "",
+    materiales: record.materiales,
+  };
+};
+
+interface ExerciseFormProps {
+  exercise: ExerciseRecord | null;
+  onSaved: (exercise: ExerciseRecord, wasEditing: boolean) => void;
+  onCancel: () => void;
+}
+
+const ExerciseForm = ({
+  exercise,
+  onSaved,
+  onCancel,
+}: ExerciseFormProps) => {
   const { user } = useAuth();
-  const [formData, setFormData] = useState<ExerciseFormState>(initialState);
+  const [formData, setFormData] = useState<ExerciseFormState>(() =>
+    toFormState(exercise),
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [successMessage, setSuccessMessage] = useState("");
 
   const handleChange = (
     event: React.ChangeEvent<
@@ -43,36 +113,55 @@ const ExerciseForm = () => {
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrorMessage("");
-    setSuccessMessage("");
 
     if (user?.role !== "admin") {
-      setErrorMessage("Solo el administrador puede crear ejercicios.");
+      setErrorMessage("Solo el administrador puede gestionar ejercicios.");
       return;
     }
 
     setIsSubmitting(true);
 
     try {
-      const response = await apiFetch("/exercises/skills", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
+      const wasEditing = exercise !== null;
+      const response = await apiFetch(
+        wasEditing
+          ? `/exercises/skills/${encodeURIComponent(String(exercise.id))}`
+          : "/exercises/skills",
+        {
+          method: wasEditing ? "PUT" : "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(formData),
         },
-        body: JSON.stringify(formData),
-      });
+      );
 
-      const data = await response.json().catch(() => ({}));
-
+      const data: unknown = await response.json();
       if (!response.ok) {
-        setErrorMessage(data.message || "No se pudo crear el ejercicio.");
-        return;
+        const message =
+          typeof data === "object" &&
+          data !== null &&
+          "message" in data &&
+          typeof data.message === "string"
+            ? data.message
+            : "No se pudo guardar el ejercicio.";
+        throw new Error(message);
       }
 
-      setSuccessMessage("Ejercicio creado correctamente.");
-      setFormData(initialState);
+      const savedExercise = parseExerciseRecord(data);
+      if (!savedExercise) {
+        throw new Error("El servidor devolvió un ejercicio inválido.");
+      }
+
+      onSaved(savedExercise, wasEditing);
+      if (!wasEditing) setFormData(initialState);
     } catch (error) {
       console.error(error);
-      setErrorMessage("Error de conexión con el servidor.");
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Error de conexión con el servidor.",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -81,7 +170,7 @@ const ExerciseForm = () => {
   if (user?.role !== "admin") {
     return (
       <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-5 text-red-200">
-        No tienes permisos para crear ejercicios.
+        No tienes permisos para gestionar ejercicios.
       </div>
     );
   }
@@ -168,9 +257,9 @@ const ExerciseForm = () => {
               className="w-full rounded-xl border border-(--border-color) bg-(--background-color) px-4 py-3 text-sm text-(--text-color) outline-none transition focus:border-(--primary-color) focus:ring-2 focus:ring-(--primary-color)/10"
             >
               <option value="">Selecciona una dificultad</option>
-              <option value="Facil">Fácil</option>
-              <option value="Media">Media</option>
-              <option value="Dificil">Difícil</option>
+              <option value="Principiante">Principiante</option>
+              <option value="Intermedio">Intermedio</option>
+              <option value="Avanzado">Avanzado</option>
             </select>
           </div>
 
@@ -252,41 +341,54 @@ const ExerciseForm = () => {
           varios elementos.
         </p>
 
-        {errorMessage ? (
-          <p className="rounded-md border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+        {errorMessage && (
+          <p
+            role="alert"
+            className="rounded-md border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+          >
             {errorMessage}
           </p>
-        ) : null}
+        )}
 
-        {successMessage ? (
-          <p className="rounded-md border border-(--primary-color)/40 bg-(--primary-color)/10 px-4 py-3 text-sm text-(--primary-color)">
-            {successMessage}
-          </p>
-        ) : null}
-
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-(--primary-color) px-5 py-3.5 text-sm font-bold text-(--background-color) transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {isSubmitting ? "Guardando ejercicio..." : "Publicar ejercicio"}
-          {!isSubmitting ? (
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              className="size-4"
-              aria-hidden="true"
+        <div className={exercise ? "grid gap-3 sm:grid-cols-2" : ""}>
+          {exercise && (
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={isSubmitting}
+              className="w-full rounded-xl border border-(--border-color) px-5 py-3.5 text-sm font-bold text-(--text-color) transition hover:border-(--primary-color) disabled:opacity-60"
             >
-              <path
-                d="M5 12h14m-6-6 6 6-6 6"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          ) : null}
-        </button>
+              Cancelar edición
+            </button>
+          )}
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-(--primary-color) px-5 py-3.5 text-sm font-bold text-(--background-color) transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isSubmitting
+              ? "Guardando ejercicio..."
+              : exercise
+                ? "Guardar cambios"
+                : "Publicar ejercicio"}
+            {!isSubmitting && !exercise ? (
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                className="size-4"
+                aria-hidden="true"
+              >
+                <path
+                  d="M5 12h14m-6-6 6 6-6 6"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            ) : null}
+          </button>
+        </div>
       </form>
     </section>
   );

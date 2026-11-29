@@ -8,7 +8,13 @@ interface Skill {
   musculos: string[];
   dificultad: string;
   url_img: string;
+  categorias?: string[] | null;
+  materiales?: string[] | null;
+}
+
+interface ExerciseFilters {
   categorias: string[];
+  materiales: string[];
 }
 
 const LibraryPage = () => {
@@ -17,6 +23,13 @@ const LibraryPage = () => {
   const [error, setError] = useState<string | null>(null);
   const [muscle, setMuscle] = useState<string | null>("");
   const [difficulty, setDifficulty] = useState<string | null>("");
+  const [category, setCategory] = useState("");
+  const [material, setMaterial] = useState("");
+  const [filters, setFilters] = useState<ExerciseFilters>({
+    categorias: [],
+    materiales: [],
+  });
+  const [filtersError, setFiltersError] = useState<string | null>(null);
   const [text, setText] = useState<string | null>("");
   const [searchText, setSearchText] = useState<string | null>("");
 
@@ -57,10 +70,58 @@ const LibraryPage = () => {
   useEffect(() => {
     let active = true;
 
+    const loadFilters = async () => {
+      try {
+        const response = await apiFetch("/exercises/filters");
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            data?.message || "No se pudieron cargar los filtros.",
+          );
+        }
+
+        if (
+          !Array.isArray(data?.categorias) ||
+          !data.categorias.every((value: unknown) => typeof value === "string") ||
+          !Array.isArray(data?.materiales) ||
+          !data.materiales.every((value: unknown) => typeof value === "string")
+        ) {
+          throw new Error("El servidor devolvió filtros con un formato inválido.");
+        }
+
+        if (active) {
+          setFilters({
+            categorias: data.categorias,
+            materiales: data.materiales,
+          });
+        }
+      } catch (requestError) {
+        if (active) {
+          setFiltersError(
+            requestError instanceof Error
+              ? requestError.message
+              : "Error de conexión al cargar los filtros.",
+          );
+        }
+      }
+    };
+
+    void loadFilters();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
     const loadExercises = async () => {
       const params = new URLSearchParams();
       if (muscle) params.set("musculos", muscle);
       if (difficulty) params.set("dificultad", difficulty);
+      if (category) params.set("categoria", category);
+      if (material) params.set("material", material);
       if (searchText) params.set("texto", searchText);
 
       setCargando(true);
@@ -92,49 +153,127 @@ const LibraryPage = () => {
     return () => {
       active = false;
     };
-  }, [difficulty, muscle, searchText, navigate]);
+  }, [category, difficulty, material, muscle, searchText, navigate]);
+
+  const hasActiveFilters = Boolean(
+    muscle || difficulty || category || material || text,
+  );
+
+  const clearFilters = () => {
+    setMuscle("");
+    setDifficulty("");
+    setCategory("");
+    setMaterial("");
+    setText("");
+  };
 
   return (
     <article>
       <article className="flex flex-col justify-between gap-4 pb-20">
         <section>
+          <label htmlFor="buscar-ejercicios" className="sr-only">
+            Buscar ejercicios
+          </label>
           <input
+            id="buscar-ejercicios"
             type="text"
             placeholder="Buscar ejercicios..."
             value={text || ""}
             onChange={(e) => setText(e.target.value)}
-            className=" w-3/6 bg-(--secondary-color) rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-(--primary-color) text-white placeholder-(--subtext-color) border border-(--border-color) transition-all duration-300"
+            className="w-full rounded-lg border border-(--border-color) bg-(--secondary-color) px-4 py-3 text-white transition-all duration-300 placeholder:text-(--subtext-color) focus:outline-none focus:ring-2 focus:ring-(--primary-color) sm:max-w-xl"
           />
         </section>
-        <article className="flex flex-col sm:flex-row gap-4">
-          <section>
+        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div>
+            <label htmlFor="musculos" className="sr-only">
+              Filtrar por músculo
+            </label>
             <select
               name="musculos"
               id="musculos"
-              onChange={(e) => setMuscle(e.target.value || null)}
-              className="w-full py-2 pl-3 pr-2 text-(--subtext-color) text-sm outline-none border-y-0 border-l-0 border-r-10 border-(--secondary-color) rounded-lg bg-(--secondary-color) focus:outline-none focus:ring-2 focus:ring-(--secondary-color) placeholder:(--subtext-color) transition-all duration-300 cursor-pointer"
+              value={muscle || ""}
+              onChange={(e) => setMuscle(e.target.value)}
+              className="w-full cursor-pointer rounded-lg border border-(--border-color) bg-(--secondary-color) px-3 py-3 text-sm text-(--subtext-color) outline-none transition-all duration-300 focus:ring-2 focus:ring-(--primary-color)"
             >
-              <option value="" selected >
-                Musculos
-              </option>
+              <option value="">Todos los músculos</option>
               <option value="Biceps">Bíceps</option>
               <option value="Triceps">Tríceps</option>
             </select>
-          </section>
-          <section>
+          </div>
+          <div>
+            <label htmlFor="dificultad" className="sr-only">
+              Filtrar por dificultad
+            </label>
             <select
               name="dificultad"
               id="dificultad"
-              onChange={(e) => setDifficulty(e.target.value || null)}
-              className="w-full py-2 pl-3 pr-2 text-(--subtext-color) text-sm outline-none border-y-0 border-l-0 border-r-10 border-(--secondary-color) rounded-lg bg-(--secondary-color) focus:outline-none focus:ring-2 focus:ring-(--secondary-color) placeholder:(--subtext-color) transition-all duration-300 cursor-pointer"
+              value={difficulty || ""}
+              onChange={(e) => setDifficulty(e.target.value)}
+              className="w-full cursor-pointer rounded-lg border border-(--border-color) bg-(--secondary-color) px-3 py-3 text-sm text-(--subtext-color) outline-none transition-all duration-300 focus:ring-2 focus:ring-(--primary-color)"
             >
               <option value="">Dificultades</option>
               <option value="Principiante">Principiante</option>
               <option value="Intermedio">Intermedio</option>
               <option value="Avanzado">Avanzado</option>
             </select>
-          </section>
-        </article>
+          </div>
+          <div>
+            <label htmlFor="categorias" className="sr-only">
+              Filtrar por categoría
+            </label>
+            <select
+              id="categorias"
+              name="categorias"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="w-full cursor-pointer rounded-lg border border-(--border-color) bg-(--secondary-color) px-3 py-3 text-sm text-(--subtext-color) outline-none transition-all duration-300 focus:ring-2 focus:ring-(--primary-color)"
+            >
+              <option value="">Todas las categorías</option>
+              {filters.categorias.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="materiales" className="sr-only">
+              Filtrar por material
+            </label>
+            <select
+              id="materiales"
+              name="materiales"
+              value={material}
+              onChange={(e) => setMaterial(e.target.value)}
+              className="w-full cursor-pointer rounded-lg border border-(--border-color) bg-(--secondary-color) px-3 py-3 text-sm text-(--subtext-color) outline-none transition-all duration-300 focus:ring-2 focus:ring-(--primary-color)"
+            >
+              <option value="">Todos los materiales</option>
+              {filters.materiales.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </div>
+        </section>
+        {(filtersError || hasActiveFilters) && (
+          <div className="-mt-2 flex flex-wrap items-center justify-between gap-2">
+            {filtersError && (
+              <p role="alert" className="text-sm text-red-400">
+                No se cargaron las opciones de categoría y material: {filtersError}
+              </p>
+            )}
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="text-xs font-semibold text-(--primary-color) transition hover:text-white"
+              >
+                Limpiar filtros
+              </button>
+            )}
+          </div>
+        )}
       </article>
 
       {cargando && exercise.length === 0 && <p>Cargando ejercicios...</p>}
@@ -190,7 +329,7 @@ const LibraryPage = () => {
                 <ul>
                   <li key={item.id}>
                     <section className="flex flex-wrap gap-2">
-                      {item.categorias && item.categorias.length > 0 ? (
+                      {item.categorias?.length ? (
                         item.categorias.map((categoria, index) => (
                           <span
                             key={index}

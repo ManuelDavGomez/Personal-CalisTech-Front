@@ -8,6 +8,7 @@ import AdminDashboardPage from "../pages/admin/AdminDashboardPage.tsx";
 import LibraryPage from "../pages/Library/LibraryPage.tsx";
 import ExerciseDetailPage from "../pages/Library/ExerciseDetailPage.tsx";
 import AdminLibraryPage from "../pages/admin/AdminLibraryPage.tsx";
+import AdminRoutinesPage from "../pages/admin/AdminRoutinesPage.tsx";
 import DashboardHomePage from "../pages/dashboard/DashboardHomePage.tsx";
 import WorkoutPage from "../pages/dashboard/WorkoutPage.tsx";
 import WorkoutSessionsPage from "../pages/dashboard/WorkoutSessionsPage.tsx";
@@ -36,6 +37,7 @@ function App() {
             <Route path="/admin" element={<AdminPanelPage />}>
               <Route index element={<AdminDashboardPage />} />
               <Route path="library" element={<AdminLibraryPage />} />
+              <Route path="routines" element={<AdminRoutinesPage />} />
             </Route>
           </Route>
         </Routes>
