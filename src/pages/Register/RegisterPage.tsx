@@ -75,7 +75,7 @@ const RegisterPage = () => {
                 DOMINA TU GRAVEDAD
               </h1>
               <p className="mt-5 text-base leading-7 text-(--subtext-color) sm:text-base">
-                CalisTech es una plataforma de entrenamiento de calistenia
+                Routesthenics es una plataforma de entrenamiento de calistenia
                 diseñada para ayudarte a mejorar fuerza
               </p>
             </section>
@@ -100,7 +100,7 @@ const RegisterPage = () => {
             </div>
 
             <footer className="mt-auto text-sm text-(--subtext-color)">
-              copyright © 2026 CalisTech. Todos los derechos reservados.
+              copyright © 2026 Routesthenics. Todos los derechos reservados.
             </footer>
           </div>
         </section>

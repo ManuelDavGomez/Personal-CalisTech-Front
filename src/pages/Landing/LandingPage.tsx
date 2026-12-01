@@ -32,7 +32,7 @@ const LandingPage = () => {
           <a
             href="#"
             className="flex items-center gap-3"
-            aria-label="CalisTech, inicio"
+            aria-label="Routesthenics, inicio"
           >
             <span className="flex size-10 items-center justify-center rounded-xl bg-(--primary-color) text-lg font-black text-black">
               R
@@ -424,7 +424,7 @@ const LandingPage = () => {
       </section>
 
       <footer className="mx-auto flex max-w-7xl flex-col gap-4 px-5 py-8 text-xs text-white/40 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-        <p>© {new Date().getFullYear()} CalisTech. Entrena a tu manera.</p>
+        <p>© {new Date().getFullYear()} Routesthenics. Entrena a tu manera.</p>
         <div className="flex gap-5">
           <Link to="/login" className="transition hover:text-white">
             Iniciar sesión

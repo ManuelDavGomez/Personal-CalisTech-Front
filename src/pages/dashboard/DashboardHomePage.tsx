@@ -60,7 +60,7 @@ const DashboardHomePage = () => {
             </h1>
             <p className="mt-3 max-w-xl text-sm leading-6 text-(--subtext-color)">
               Descubre nuevos movimientos, conoce su nivel de dificultad y
-              encuentra tu próximo reto en la biblioteca de CalisTech.
+              encuentra tu próximo reto en la biblioteca de Routesthenics.
             </p>
           </div>
           <Link

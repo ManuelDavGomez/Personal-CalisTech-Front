@@ -190,7 +190,7 @@ const AdminDashboardPage = () => {
             </h1>
             <p className="mt-3 max-w-xl text-sm leading-6 text-(--subtext-color)">
               Una vista clara de tu comunidad, la biblioteca y las rutinas de
-              CalisTech. Todo actualizado desde la base de datos.
+              Routesthenics. Todo actualizado desde la base de datos.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -469,7 +469,7 @@ const AdminDashboardPage = () => {
             Accesos rápidos
           </p>
           <h2 className="mt-2 text-xl font-bold text-(--text-color)">
-            Sigue construyendo CalisTech
+            Sigue construyendo Routesthenics
           </h2>
         </div>
         <div className="grid gap-4 md:grid-cols-2">

@@ -67,7 +67,7 @@ const ProfilePage = () => {
               </span>
               <div className="pb-1">
                 <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-(--primary-color)">
-                  Miembro CalisTech
+                  Miembro Routesthenics
                 </p>
                 <h1 className="mt-1 text-3xl font-bold text-(--text-color)">{displayName}</h1>
                 <p className="mt-1 text-sm text-(--subtext-color)">{email}</p>

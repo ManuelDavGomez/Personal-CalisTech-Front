@@ -195,7 +195,7 @@ const SideNav = () => {
           </span>
           <span>
             <span className="block font-bold tracking-wide text-(--text-color)">
-              CALISTECH
+              Routesthenics
             </span>
             <span className="text-[10px] font-semibold tracking-[0.2em] text-(--subtext-color)">
               ENTRENAMIENTO
@@ -216,7 +216,7 @@ const SideNav = () => {
   
           <span>
             <span className="block font-bold tracking-wide text-(--text-color)">
-              CALISTECH
+              Routesthenics
             </span>
            
           </span>
