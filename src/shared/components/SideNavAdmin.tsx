@@ -89,11 +89,7 @@ const SideNavAdmin = () => {
 
   const renderUserCard = () => (
     <article className="rounded-2xl border border-(--border-color) bg-(--secondary-color) p-3">
-      <Link
-        to="/dashboard/profile"
-        onClick={() => setIsOpen(false)}
-        className="flex items-center gap-3 rounded-xl p-1 transition hover:bg-(--tertiary-color)"
-      >
+      <div className="flex items-center gap-3 rounded-xl p-1">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-(--primary-color)/15 text-sm font-bold text-(--primary-color)">
           {initials || "AD"}
         </span>
@@ -105,7 +101,7 @@ const SideNavAdmin = () => {
             {user?.email || "Administrador"}
           </span>
         </span>
-      </Link>
+      </div>
       <button
         type="button"
         onClick={handleLogout}

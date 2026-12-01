@@ -17,6 +17,18 @@ interface Skill {
 
 const emptySet = (): WorkoutSet => ({ reps: 10, weight: 0 });
 
+const shuffleSkills = (skills: Skill[]) => {
+  const shuffled = [...skills];
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const randomIndex = Math.floor(Math.random() * (index + 1));
+    [shuffled[index], shuffled[randomIndex]] = [
+      shuffled[randomIndex],
+      shuffled[index],
+    ];
+  }
+  return shuffled;
+};
+
 const WorkoutPage = () => {
   const [library, setLibrary] = useState<Skill[]>([]);
   const [exercises, setExercises] = useState<WorkoutExercise[]>([]);
@@ -29,6 +41,9 @@ const WorkoutPage = () => {
   const [restSeconds, setRestSeconds] = useState(60);
   const [restRemaining, setRestRemaining] = useState(0);
   const [saved, setSaved] = useState(false);
+  const [workoutStarted, setWorkoutStarted] = useState(false);
+  const [finishConfirmation, setFinishConfirmation] = useState(false);
+  const [saving, setSaving] = useState(false);
   const timerRef = useRef<number | null>(null);
   const previousRestRemainingRef = useRef(0);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -41,7 +56,7 @@ const WorkoutPage = () => {
         const response = await apiFetch("/exercises/skills");
         const data = await response.json();
         if (!response.ok) throw new Error(data?.message || "No se pudo cargar la biblioteca");
-        if (active) setLibrary(Array.isArray(data) ? data : []);
+        if (active) setLibrary(Array.isArray(data) ? shuffleSkills(data) : []);
       } catch (requestError) {
         if (active) {
           setError(requestError instanceof Error ? requestError.message : "Error de conexión");
@@ -138,12 +153,64 @@ const WorkoutPage = () => {
 
   const stopRest = () => setRestRemaining(0);
 
-  const save = async () => {
-    if (exercises.length === 0) {
-      setError("Añade al menos un ejercicio al entrenamiento.");
+  const hasConfiguredExercises =
+    exercises.length > 0 &&
+    exercises.every(
+      (exercise) =>
+        exercise.sets.length > 0 &&
+        exercise.sets.every(
+          (set) => Number.isInteger(set.reps) && set.reps > 0,
+        ),
+    );
+
+  const startWorkout = () => {
+    if (!hasConfiguredExercises) {
+      setError(
+        "Añade al menos un ejercicio y configura una serie con repeticiones mayores que cero.",
+      );
       return;
     }
 
+    setError(null);
+    setSaved(false);
+    setWorkoutStarted(true);
+    setRunning(true);
+  };
+
+  const toggleWorkout = () => {
+    if (running) {
+      setRunning(false);
+      return;
+    }
+    startWorkout();
+  };
+
+  const discardWorkout = () => {
+    setRunning(false);
+    setRestRemaining(0);
+    setElapsed(0);
+    setExercises([]);
+    setWorkoutName("");
+    setWorkoutStarted(false);
+    setSaved(false);
+    setError(null);
+    setFinishConfirmation(false);
+  };
+
+  const save = async () => {
+    if (!workoutStarted) {
+      setError("Inicia el entrenamiento antes de terminarlo y guardarlo.");
+      return;
+    }
+
+    if (!hasConfiguredExercises) {
+      setError(
+        "Para guardar, añade al menos un ejercicio con una serie y repeticiones mayores que cero.",
+      );
+      return;
+    }
+
+    setSaving(true);
     try {
       await saveWorkout(
         {
@@ -154,16 +221,25 @@ const WorkoutPage = () => {
         },
       );
       setRunning(false);
+      setRestRemaining(0);
+      setElapsed(0);
+      setExercises([]);
+      setWorkoutName("");
+      setWorkoutStarted(false);
       setSaved(true);
       setError(null);
+      setFinishConfirmation(false);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "No se pudo guardar el entrenamiento.");
+    } finally {
+      setSaving(false);
     }
   };
 
   const filteredLibrary = library.filter((skill) =>
     skill.nombre.toLowerCase().includes(search.toLowerCase()),
   );
+  const visibleLibrary = filteredLibrary.slice(0, 5);
 
   return (
     <article className="mx-auto max-w-6xl pb-16">
@@ -177,24 +253,34 @@ const WorkoutPage = () => {
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => setRunning((value) => !value)}
+            onClick={toggleWorkout}
+            disabled={!running && !hasConfiguredExercises}
             className={`rounded-xl px-5 py-3 text-sm font-bold transition ${
               running
                 ? "border border-amber-300/30 bg-amber-300/10 text-amber-200"
                 : "bg-(--primary-color) text-black"
-            }`}
+            } disabled:cursor-not-allowed disabled:opacity-50`}
           >
-            {running ? "Pausar" : elapsed > 0 ? "Reanudar" : "Iniciar"}
+            {running ? "Pausar" : workoutStarted ? "Reanudar" : "Iniciar"}
           </button>
-          <button
-            type="button"
-            onClick={save}
-            className="rounded-xl border border-(--border-color) bg-(--secondary-color) px-5 py-3 text-sm font-bold text-(--text-color) transition hover:border-(--primary-color)"
-          >
-            Guardar
-          </button>
+          {workoutStarted && (
+            <button
+              type="button"
+              onClick={() => setFinishConfirmation(true)}
+              className="rounded-xl border border-rose-300/30 bg-rose-300/10 px-5 py-3 text-sm font-bold text-rose-200 transition hover:border-rose-300/60"
+            >
+              Terminar entrenamiento
+            </button>
+          )}
         </div>
       </header>
+
+      {!hasConfiguredExercises && (
+        <p className="mb-5 text-sm text-(--subtext-color)">
+          Para iniciar, añade al menos un ejercicio con una serie y repeticiones
+          mayores que cero.
+        </p>
+      )}
 
       {saved && (
         <div className="mb-5 rounded-xl border border-lime-300/20 bg-lime-300/10 px-4 py-3 text-sm font-semibold text-lime-200">
@@ -265,7 +351,7 @@ const WorkoutPage = () => {
                         </span>
                         <input
                           type="number"
-                          min="0"
+                          min="1"
                           value={set.reps}
                           onChange={(event) => updateSet(exercise.id, setIndex, "reps", Number(event.target.value))}
                           className="w-full rounded-lg border border-(--border-color) bg-(--tertiary-color) px-3 py-2.5 text-sm text-white outline-none focus:border-(--primary-color)"
@@ -371,7 +457,7 @@ const WorkoutPage = () => {
             <div className="max-h-125 space-y-2 overflow-y-auto pr-1">
               {loading ? (
                 <p className="py-8 text-center text-sm text-(--subtext-color)">Cargando biblioteca...</p>
-              ) : filteredLibrary.map((skill) => {
+              ) : visibleLibrary.length > 0 ? visibleLibrary.map((skill) => {
                 const selected = exercises.some((exercise) => exercise.id === String(skill.id));
                 return (
                   <button
@@ -395,11 +481,77 @@ const WorkoutPage = () => {
                     <span className="text-lg text-(--primary-color)">{selected ? "✓" : "+"}</span>
                   </button>
                 );
-              })}
+              }) : (
+                <p className="py-8 text-center text-sm text-(--subtext-color)">
+                  No se encontraron ejercicios.
+                </p>
+              )}
             </div>
           </article>
         </aside>
       </section>
+
+      {finishConfirmation && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !saving) {
+              setFinishConfirmation(false);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="finish-workout-title"
+            className="w-full max-w-md rounded-3xl border border-(--border-color) bg-(--secondary-color) p-6 shadow-2xl"
+          >
+            <h2
+              id="finish-workout-title"
+              className="text-xl font-bold text-white"
+            >
+              ¿Estás seguro?
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-(--subtext-color)">
+              Elige cómo quieres terminar este entrenamiento.
+            </p>
+            {error && (
+              <p
+                role="alert"
+                className="mt-4 rounded-xl border border-rose-300/20 bg-rose-300/10 px-4 py-3 text-sm text-rose-200"
+              >
+                {error}
+              </p>
+            )}
+            <div className="mt-6 grid gap-3">
+              <button
+                type="button"
+                onClick={() => void save()}
+                disabled={!workoutStarted || !hasConfiguredExercises || saving}
+                className="rounded-xl bg-(--primary-color) px-4 py-3 text-sm font-bold text-black transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {saving ? "Guardando..." : "Terminar y guardar"}
+              </button>
+              <button
+                type="button"
+                onClick={discardWorkout}
+                disabled={saving}
+                className="rounded-xl border border-rose-300/30 px-4 py-3 text-sm font-bold text-rose-200 transition hover:bg-rose-300/10 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Terminar y descartar
+              </button>
+              <button
+                type="button"
+                onClick={() => setFinishConfirmation(false)}
+                disabled={saving}
+                className="rounded-xl border border-(--border-color) px-4 py-3 text-sm font-bold text-(--text-color) transition hover:border-(--primary-color) disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Cancelar y continuar
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </article>
   );
 };

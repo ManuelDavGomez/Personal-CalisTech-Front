@@ -1,6 +1,7 @@
 import { useLocation, Outlet } from "react-router-dom";
 
 import SideNavAdmin from "../../shared/components/SideNavAdmin";
+import useDocumentTitle from "../../shared/hooks/useDocumentTitle";
 
 const AdminPage = () => {
   const location = useLocation();
@@ -10,6 +11,14 @@ const AdminPage = () => {
       : location.pathname === "/admin/routines"
         ? "Rutinas"
         : "Resumen";
+  const documentTitle =
+    location.pathname === "/admin/library"
+      ? "Administrar biblioteca de ejercicios"
+      : location.pathname === "/admin/routines"
+        ? "Editor de rutinas"
+        : "Administración";
+
+  useDocumentTitle(documentTitle);
 
   return (
     <article className="min-h-screen bg-(--background-color) text-(--text-color)">

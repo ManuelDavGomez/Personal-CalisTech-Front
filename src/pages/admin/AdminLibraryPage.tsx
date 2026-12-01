@@ -22,6 +22,10 @@ const readExerciseList = (value: unknown): ExerciseRecord[] => {
       }
       return list;
     };
+    const readOptionalList = (list: unknown): string[] => {
+      if (list === null || list === undefined) return [];
+      return readList(list);
+    };
 
     if (
       (typeof record.id !== "number" && typeof record.id !== "string") ||
@@ -43,6 +47,8 @@ const readExerciseList = (value: unknown): ExerciseRecord[] => {
       categorias: readList(record.categorias),
       pasos: readList(record.pasos),
       materiales: readList(record.materiales),
+      progresiones: readOptionalList(record.progresiones),
+      variantes: readOptionalList(record.variantes),
     };
   });
 };
@@ -57,6 +63,7 @@ const readErrorMessage = (data: unknown, fallback: string) =>
 
 const AdminLibraryPage = () => {
   const [exercises, setExercises] = useState<ExerciseRecord[]>([]);
+  const [visibleCount, setVisibleCount] = useState(12);
   const [editingExercise, setEditingExercise] =
     useState<ExerciseRecord | null>(null);
   const [search, setSearch] = useState("");
@@ -117,6 +124,7 @@ const AdminLibraryPage = () => {
     exercise: ExerciseRecord,
     wasEditing: boolean,
   ) => {
+    setVisibleCount(12);
     setExercises((current) =>
       wasEditing
         ? current.map((item) => (item.id === exercise.id ? exercise : item))
@@ -281,7 +289,10 @@ const AdminLibraryPage = () => {
             type="search"
             aria-label="Buscar ejercicios"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setVisibleCount(12);
+            }}
             placeholder="Buscar por nombre, músculo..."
             className="w-full rounded-xl border border-(--border-color) bg-(--tertiary-color) px-4 py-3 text-sm text-white outline-none placeholder:text-(--subtext-color) focus:border-(--primary-color) sm:max-w-xs"
           />
@@ -315,8 +326,9 @@ const AdminLibraryPage = () => {
               : "No hay ejercicios que coincidan con la búsqueda."}
           </p>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {filteredExercises.map((exercise) => (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {filteredExercises.slice(0, visibleCount).map((exercise) => (
               <article
                 key={exercise.id}
                 className="flex gap-4 rounded-2xl border border-(--border-color) bg-(--secondary-color) p-4"
@@ -370,8 +382,20 @@ const AdminLibraryPage = () => {
                   </div>
                 </div>
               </article>
-            ))}
-          </div>
+              ))}
+            </div>
+            {visibleCount < filteredExercises.length && (
+              <div className="mt-6 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((count) => count + 12)}
+                  className="rounded-xl border border-(--border-color) px-5 py-3 text-sm font-semibold text-(--primary-color) transition hover:border-(--primary-color) hover:bg-(--primary-color)/10"
+                >
+                  Ver más ejercicios
+                </button>
+              </div>
+            )}
+          </>
         )}
       </section>
     </div>

@@ -67,6 +67,7 @@ const readExercises = (value: unknown): ExerciseOption[] => {
 
 const AdminRoutinesPage = () => {
   const [routines, setRoutines] = useState<WorkoutRoutine[]>([]);
+  const [visibleRoutineCount, setVisibleRoutineCount] = useState(6);
   const [draft, setDraft] = useState<RoutineDraft | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [exerciseSearch, setExerciseSearch] = useState("");
@@ -514,7 +515,7 @@ const AdminRoutinesPage = () => {
                     disabled={searchingExercises}
                     className="w-full rounded-xl border border-(--border-color) px-4 py-2.5 text-sm font-semibold text-white transition hover:border-(--primary-color) disabled:opacity-50"
                   >
-                    Cargar más ejercicios
+                    Ver más ejercicios
                   </button>
                 )}
               </div>
@@ -643,8 +644,9 @@ const AdminRoutinesPage = () => {
             Todavía no hay rutinas. Crea una para que aparezca en las sesiones.
           </p>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
-            {routines.map((routine) => (
+          <>
+            <div className="grid gap-4 md:grid-cols-2">
+              {routines.slice(0, visibleRoutineCount).map((routine) => (
               <article
                 key={routine.id}
                 className="rounded-2xl border border-(--border-color) bg-(--secondary-color) p-5"
@@ -699,8 +701,22 @@ const AdminRoutinesPage = () => {
                   </button>
                 </div>
               </article>
-            ))}
-          </div>
+              ))}
+            </div>
+            {visibleRoutineCount < routines.length && (
+              <div className="mt-6 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setVisibleRoutineCount((count) => count + 6)
+                  }
+                  className="rounded-xl border border-(--border-color) px-5 py-3 text-sm font-semibold text-(--primary-color) transition hover:border-(--primary-color) hover:bg-(--primary-color)/10"
+                >
+                  Ver más rutinas
+                </button>
+              </div>
+            )}
+          </>
         )}
       </section>
     </article>

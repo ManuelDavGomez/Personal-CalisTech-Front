@@ -13,6 +13,7 @@ import DashboardHomePage from "../pages/dashboard/DashboardHomePage.tsx";
 import WorkoutPage from "../pages/dashboard/WorkoutPage.tsx";
 import WorkoutSessionsPage from "../pages/dashboard/WorkoutSessionsPage.tsx";
 import ProfilePage from "../pages/dashboard/ProfilePage.tsx";
+import LandingPage from "../pages/Landing/LandingPage";
 import { AuthProvider } from "../shared/context/AuthProvider";
 
 function App() {
@@ -20,7 +21,7 @@ function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<LoginPage />} />
+          <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
 

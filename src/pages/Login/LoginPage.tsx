@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../shared/context/AuthContext";
 import { apiFetch } from "../../shared/utils/api";
+import useDocumentTitle from "../../shared/hooks/useDocumentTitle";
 
 const getHomePath = (role?: string | null) =>
   role?.toLowerCase() === "admin" ? "/admin" : "/dashboard";
@@ -14,6 +15,8 @@ const LoginPage = () => {
   const [errorMessage, setErrorMessage] = useState("");
   const navigate = useNavigate();
   const { user, loading, setUser } = useAuth();
+
+  useDocumentTitle("Iniciar sesión");
 
   useEffect(() => {
     if (!loading && user) {

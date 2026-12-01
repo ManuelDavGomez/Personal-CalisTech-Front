@@ -17,12 +17,19 @@ const ProtectedRoute = () => {
     return <Navigate to="/login" replace />;
   }
 
-  if (
-    (location.pathname === "/admin" ||
-      location.pathname.startsWith("/admin/")) &&
-    user.role?.toLowerCase() !== "admin"
-  ) {
+  const isAdmin = user.role?.toLowerCase() === "admin";
+  const isAdminPath =
+    location.pathname === "/admin" || location.pathname.startsWith("/admin/");
+  const isDashboardPath =
+    location.pathname === "/dashboard" ||
+    location.pathname.startsWith("/dashboard/");
+
+  if (isAdminPath && !isAdmin) {
     return <Navigate to="/dashboard" replace />;
+  }
+
+  if (isDashboardPath && isAdmin) {
+    return <Navigate to="/admin" replace />;
   }
 
   return <Outlet />;

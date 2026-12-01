@@ -13,12 +13,27 @@ interface Skill {
 }
 
 interface ExerciseFilters {
+  musculos: string[];
+  dificultades: string[];
   categorias: string[];
   materiales: string[];
 }
 
+const normalizeFilterOptions = (options: string[]) => {
+  const uniqueOptions = new Map<string, string>();
+  options.forEach((option) => {
+    const label = option.trim();
+    const key = label.toLocaleLowerCase();
+    if (label && !uniqueOptions.has(key)) uniqueOptions.set(key, label);
+  });
+  return [...uniqueOptions.values()].sort((first, second) =>
+    first.localeCompare(second),
+  );
+};
+
 const LibraryPage = () => {
   const [exercise, setExercise] = useState<Skill[]>([]);
+  const [visibleCount, setVisibleCount] = useState(12);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [muscle, setMuscle] = useState<string | null>("");
@@ -26,6 +41,8 @@ const LibraryPage = () => {
   const [category, setCategory] = useState("");
   const [material, setMaterial] = useState("");
   const [filters, setFilters] = useState<ExerciseFilters>({
+    musculos: [],
+    dificultades: [],
     categorias: [],
     materiales: [],
   });
@@ -55,8 +72,12 @@ const LibraryPage = () => {
     Principiante: {
       clase: "text-green-500",
     },
-    Intermedio: { clase: "text-yellow-500" },
-    Avanzado: { clase: "text-red-500" },
+    Intermedio: { clase: "text-sky-500" },
+    Avanzado: { clase: "text-orange-500" },
+    SuperAvanzado: { clase: "text-purple-500" },
+    Elite: { clase: "text-yellow-500" },
+    Inhumano: { clase: "text-pink-500" },
+    Imposible: { clase: "text-red-500" },
   };
 
   useEffect(() => {
@@ -83,17 +104,29 @@ const LibraryPage = () => {
 
         if (
           !Array.isArray(data?.categorias) ||
-          !data.categorias.every((value: unknown) => typeof value === "string") ||
+          !data.categorias.every(
+            (value: unknown) => typeof value === "string",
+          ) ||
           !Array.isArray(data?.materiales) ||
-          !data.materiales.every((value: unknown) => typeof value === "string")
+          !data.materiales.every((value: unknown) => typeof value === "string") ||
+          !Array.isArray(data?.musculos) ||
+          !data.musculos.every((value: unknown) => typeof value === "string") ||
+          !Array.isArray(data?.dificultades) ||
+          !data.dificultades.every(
+            (value: unknown) => typeof value === "string",
+          )
         ) {
-          throw new Error("El servidor devolvió filtros con un formato inválido.");
+          throw new Error(
+            "El servidor devolvió filtros con un formato inválido.",
+          );
         }
 
         if (active) {
           setFilters({
-            categorias: data.categorias,
-            materiales: data.materiales,
+            musculos: normalizeFilterOptions(data.musculos),
+            dificultades: normalizeFilterOptions(data.dificultades),
+            categorias: normalizeFilterOptions(data.categorias),
+            materiales: normalizeFilterOptions(data.materiales),
           });
         }
       } catch (requestError) {
@@ -124,11 +157,14 @@ const LibraryPage = () => {
       if (material) params.set("material", material);
       if (searchText) params.set("texto", searchText);
 
+      setVisibleCount(12);
       setCargando(true);
       setError(null);
 
       try {
-        const response = await apiFetch(`/exercises/skills?${params.toString()}`);
+        const response = await apiFetch(
+          `/exercises/skills?${params.toString()}`,
+        );
         const data = await response.json();
 
         if (!response.ok) {
@@ -196,8 +232,11 @@ const LibraryPage = () => {
               className="w-full cursor-pointer rounded-lg border border-(--border-color) bg-(--secondary-color) px-3 py-3 text-sm text-(--subtext-color) outline-none transition-all duration-300 focus:ring-2 focus:ring-(--primary-color)"
             >
               <option value="">Todos los músculos</option>
-              <option value="Biceps">Bíceps</option>
-              <option value="Triceps">Tríceps</option>
+              {filters.musculos.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
             </select>
           </div>
           <div>
@@ -211,10 +250,12 @@ const LibraryPage = () => {
               onChange={(e) => setDifficulty(e.target.value)}
               className="w-full cursor-pointer rounded-lg border border-(--border-color) bg-(--secondary-color) px-3 py-3 text-sm text-(--subtext-color) outline-none transition-all duration-300 focus:ring-2 focus:ring-(--primary-color)"
             >
-              <option value="">Dificultades</option>
-              <option value="Principiante">Principiante</option>
-              <option value="Intermedio">Intermedio</option>
-              <option value="Avanzado">Avanzado</option>
+              <option value="">Todas las dificultades</option>
+              {filters.dificultades.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
             </select>
           </div>
           <div>
@@ -260,7 +301,8 @@ const LibraryPage = () => {
           <div className="-mt-2 flex flex-wrap items-center justify-between gap-2">
             {filtersError && (
               <p role="alert" className="text-sm text-red-400">
-                No se cargaron las opciones de categoría y material: {filtersError}
+                No se cargaron las opciones de filtros:{" "}
+                {filtersError}
               </p>
             )}
             {hasActiveFilters && (
@@ -289,7 +331,7 @@ const LibraryPage = () => {
       )}
 
       <article className="mt-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-        {exercise.map((item) => (
+        {exercise.slice(0, visibleCount).map((item) => (
           <section
             key={item.id}
             onClick={() => navigate(`/dashboard/skills/${item.id}`)}
@@ -351,6 +393,17 @@ const LibraryPage = () => {
           </section>
         ))}
       </article>
+      {!cargando && !error && visibleCount < exercise.length && (
+        <div className="mt-6 flex justify-center">
+          <button
+            type="button"
+            onClick={() => setVisibleCount((count) => count + 12)}
+            className="rounded-xl border border-(--border-color) px-5 py-3 text-sm font-semibold text-(--primary-color) transition hover:border-(--primary-color) hover:bg-(--primary-color)/10"
+          >
+            Ver más
+          </button>
+        </div>
+      )}
     </article>
   );
 };

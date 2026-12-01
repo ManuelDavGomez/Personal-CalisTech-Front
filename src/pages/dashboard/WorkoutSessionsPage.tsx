@@ -8,6 +8,7 @@ import {
 } from "../../shared/utils/workouts";
 import { getRoutines, type WorkoutRoutine } from "../../shared/utils/routines";
 import { apiFetch } from "../../shared/utils/api";
+import useDocumentTitle from "../../shared/hooks/useDocumentTitle";
 
 interface Skill {
   id: string | number;
@@ -27,6 +28,19 @@ type Screen = "list" | "routine" | "exercise" | "workout";
 const defaultRestBetweenSetsSeconds = 60;
 const defaultRestBetweenExercisesSeconds = 90;
 const getCurrentTime = () => Date.now();
+const normalizeFilterValue = (value: string) => value.trim().toLocaleLowerCase();
+
+const uniqueFilterOptions = (values: string[]) => {
+  const options = new Map<string, string>();
+  values.forEach((value) => {
+    const label = value.trim();
+    const key = normalizeFilterValue(label);
+    if (label && !options.has(key)) options.set(key, label);
+  });
+  return [...options.values()].sort((first, second) =>
+    first.localeCompare(second),
+  );
+};
 
 const readStringList = (value: unknown) =>
   Array.isArray(value)
@@ -89,6 +103,7 @@ const WorkoutSessionsPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>("routines");
+  const [visibleRoutineCount, setVisibleRoutineCount] = useState(6);
   const [screen, setScreen] = useState<Screen>("list");
   const [search, setSearch] = useState("");
   const [muscleFilter, setMuscleFilter] = useState("");
@@ -130,10 +145,24 @@ const WorkoutSessionsPage = () => {
     };
   });
   const routineExercises = routineSkills.map(toWorkoutExercise);
+  const currentPageTitle =
+    screen === "workout"
+      ? routineSkills[currentExercise]?.nombre || "Entrenamiento"
+      : screen === "exercise"
+        ? (selectedExercise !== null
+            ? routineSkills[selectedExercise]?.nombre
+            : null) || "Ejercicio de rutina"
+        : screen === "routine"
+          ? routineName || "Rutina"
+          : view === "history"
+            ? "Mi historial"
+            : "Sesiones";
   const totalRoutineSets = routineExerciseConfigs.reduce(
     (total, exercise) => total + exercise.sets,
     0,
   );
+
+  useDocumentTitle(currentPageTitle);
 
   useEffect(() => {
     let active = true;
@@ -272,12 +301,29 @@ const WorkoutSessionsPage = () => {
     return () => window.clearTimeout(timeout);
   }, [restRemaining, restType, running, routineSkills.length]);
 
-  const muscles = useMemo(
+  const filterMuscles = useMemo(
     () =>
-      [...new Set(library.flatMap((skill) => skill.musculos))].sort((a, b) =>
-        a.localeCompare(b),
+      uniqueFilterOptions(
+        view === "routines"
+          ? routines.flatMap((routine) =>
+              routine.exercises.flatMap((exercise) => exercise.muscles),
+            )
+          : history.flatMap((workout) =>
+              workout.exercises.flatMap((exercise) => exercise.muscles ?? []),
+            ),
       ),
-    [library],
+    [history, routines, view],
+  );
+  const filterDifficulties = useMemo(
+    () =>
+      uniqueFilterOptions(
+        view === "routines"
+          ? routines.map((routine) => routine.difficulty)
+          : history.flatMap((workout) =>
+              workout.exercises.map((exercise) => exercise.difficulty),
+            ),
+      ),
+    [history, routines, view],
   );
   const routineMuscles = [
     ...new Set(routineSkills.flatMap((skill) => skill.musculos)),
@@ -296,8 +342,15 @@ const WorkoutSessionsPage = () => {
       );
     return (
       matchesSearch &&
-      (!muscleFilter || routineMuscles.includes(muscleFilter)) &&
-      (!difficultyFilter || routine.difficulty === difficultyFilter)
+      (!muscleFilter ||
+        routineMuscles.some(
+          (muscle) =>
+            normalizeFilterValue(muscle) ===
+            normalizeFilterValue(muscleFilter),
+        )) &&
+      (!difficultyFilter ||
+        normalizeFilterValue(routine.difficulty) ===
+          normalizeFilterValue(difficultyFilter))
     );
   });
 
@@ -306,12 +359,18 @@ const WorkoutSessionsPage = () => {
     const matchesMuscle =
       !muscleFilter ||
       workout.exercises.some((exercise) =>
-        exercise.muscles?.includes(muscleFilter),
+        exercise.muscles?.some(
+          (muscle) =>
+            normalizeFilterValue(muscle) ===
+            normalizeFilterValue(muscleFilter),
+        ),
       );
     const matchesDifficulty =
       !difficultyFilter ||
       workout.exercises.some(
-        (exercise) => exercise.difficulty === difficultyFilter,
+        (exercise) =>
+          normalizeFilterValue(exercise.difficulty) ===
+          normalizeFilterValue(difficultyFilter),
       );
     return matchesSearch && matchesMuscle && matchesDifficulty;
   });
@@ -320,6 +379,7 @@ const WorkoutSessionsPage = () => {
     setSearch("");
     setMuscleFilter("");
     setDifficultyFilter("");
+    setVisibleRoutineCount(6);
   };
 
   const startRoutine = () => {
@@ -974,7 +1034,10 @@ const WorkoutSessionsPage = () => {
           <input
             type="search"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setVisibleRoutineCount(6);
+            }}
             placeholder={
               view === "routines"
                 ? "Buscar rutina o ejercicio..."
@@ -987,11 +1050,14 @@ const WorkoutSessionsPage = () => {
           <span className="sr-only">Filtrar por músculo</span>
           <select
             value={muscleFilter}
-            onChange={(event) => setMuscleFilter(event.target.value)}
+          onChange={(event) => {
+            setMuscleFilter(event.target.value);
+            setVisibleRoutineCount(6);
+          }}
             className="w-full rounded-xl border border-(--border-color) bg-(--tertiary-color) px-4 py-3 text-sm text-white outline-none focus:border-(--primary-color)"
           >
             <option value="">Todas las partes del cuerpo</option>
-            {muscles.map((muscle) => (
+            {filterMuscles.map((muscle) => (
               <option key={muscle} value={muscle}>
                 {muscle}
               </option>
@@ -1002,13 +1068,18 @@ const WorkoutSessionsPage = () => {
           <span className="sr-only">Filtrar por dificultad</span>
           <select
             value={difficultyFilter}
-            onChange={(event) => setDifficultyFilter(event.target.value)}
+            onChange={(event) => {
+              setDifficultyFilter(event.target.value);
+              setVisibleRoutineCount(6);
+            }}
             className="w-full rounded-xl border border-(--border-color) bg-(--tertiary-color) px-4 py-3 text-sm text-white outline-none focus:border-(--primary-color)"
           >
             <option value="">Todas las dificultades</option>
-            <option value="Principiante">Principiante</option>
-            <option value="Intermedio">Intermedio</option>
-            <option value="Avanzado">Avanzado</option>
+            {filterDifficulties.map((difficulty) => (
+              <option key={difficulty} value={difficulty}>
+                {difficulty}
+              </option>
+            ))}
           </select>
         </label>
       </section>
@@ -1037,62 +1108,75 @@ const WorkoutSessionsPage = () => {
             </p>
           </div>
         ) : (
-          <article className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredRoutines.map((routine) => {
-              const muscles = [
-                ...new Set(
-                  routine.exercises.flatMap((exercise) => exercise.muscles),
-                ),
-              ];
-              return (
-                <button
-                  key={routine.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedRoutineId(routine.id);
-                    setScreen("routine");
-                  }}
-                  className="flex flex-col overflow-hidden rounded-3xl border border-(--border-color) bg-(--secondary-color) text-left transition hover:-translate-y-1 hover:border-(--primary-color)/60"
-                >
-                  <span className="flex flex-1 flex-col p-5">
-                    <span
-                      className={`self-start rounded-full border px-2.5 py-1 text-[10px] font-semibold ${difficultyStyles[routine.difficulty] || "border-white/10 bg-white/5 text-white/70"}`}
-                    >
-                      {routine.difficulty}
-                    </span>
-                    <span className="mt-3 text-2xl font-bold text-white">
-                      {routine.name}
-                    </span>
-                    <span className="mt-5 flex min-h-12 flex-wrap content-start gap-1.5">
-                      {muscles.length > 0 ? (
-                        muscles.map((muscle) => (
-                          <span
-                            key={muscle}
-                            className="rounded-lg bg-(--tertiary-color) px-2.5 py-1 text-[11px] text-(--subtext-color)"
-                          >
-                            {muscle}
+          <>
+            <article className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredRoutines.slice(0, visibleRoutineCount).map((routine) => {
+                const muscles = [
+                  ...new Set(
+                    routine.exercises.flatMap((exercise) => exercise.muscles),
+                  ),
+                ];
+                return (
+                  <button
+                    key={routine.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedRoutineId(routine.id);
+                      setScreen("routine");
+                    }}
+                    className="flex flex-col overflow-hidden rounded-3xl border border-(--border-color) bg-(--secondary-color) text-left transition hover:-translate-y-1 hover:border-(--primary-color)/60"
+                  >
+                    <span className="flex flex-1 flex-col p-5">
+                      <span
+                        className={`self-start rounded-full border px-2.5 py-1 text-[10px] font-semibold ${difficultyStyles[routine.difficulty] || "border-white/10 bg-white/5 text-white/70"}`}
+                      >
+                        {routine.difficulty}
+                      </span>
+                      <span className="mt-3 text-2xl font-bold text-white">
+                        {routine.name}
+                      </span>
+                      <span className="mt-5 flex min-h-12 flex-wrap content-start gap-1.5">
+                        {muscles.length > 0 ? (
+                          muscles.map((muscle) => (
+                            <span
+                              key={muscle}
+                              className="rounded-lg bg-(--tertiary-color) px-2.5 py-1 text-[11px] text-(--subtext-color)"
+                            >
+                              {muscle}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-xs text-(--subtext-color)">
+                            Partes del cuerpo no indicadas
                           </span>
-                        ))
-                      ) : (
-                        <span className="text-xs text-(--subtext-color)">
-                          Partes del cuerpo no indicadas
-                        </span>
-                      )}
+                        )}
+                      </span>
+                      <span className="mt-6 text-xs font-bold text-(--primary-color)">
+                        {routine.exercises.length} ejercicios ·{" "}
+                        {routine.exercises.reduce(
+                          (total, exercise) => total + exercise.sets,
+                          0,
+                        )}{" "}
+                        series · Ver rutina{" "}
+                        <span aria-hidden="true">→</span>
+                      </span>
                     </span>
-                    <span className="mt-6 text-xs font-bold text-(--primary-color)">
-                      {routine.exercises.length} ejercicios ·{" "}
-                      {routine.exercises.reduce(
-                        (total, exercise) => total + exercise.sets,
-                        0,
-                      )}{" "}
-                      series · Ver rutina{" "}
-                      <span aria-hidden="true">→</span>
-                    </span>
-                  </span>
+                  </button>
+                );
+              })}
+            </article>
+            {visibleRoutineCount < filteredRoutines.length && (
+              <div className="mt-6 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setVisibleRoutineCount((count) => count + 6)}
+                  className="rounded-xl border border-(--border-color) px-5 py-3 text-sm font-semibold text-(--primary-color) transition hover:border-(--primary-color) hover:bg-(--primary-color)/10"
+                >
+                  Ver más rutinas
                 </button>
-              );
-            })}
-          </article>
+              </div>
+            )}
+          </>
         )
       ) : historyLoading ? (
         <p className="py-12 text-center text-sm text-(--subtext-color)">

@@ -12,6 +12,8 @@ export interface ExerciseRecord {
   pasos: string[];
   descripcion: string;
   materiales: string[];
+  progresiones: string[];
+  variantes: string[];
 }
 
 type ExerciseFormState = {
@@ -23,6 +25,8 @@ type ExerciseFormState = {
   pasos: string;
   descripcion: string;
   materiales: string;
+  progresiones: string;
+  variantes: string;
 };
 
 const initialState: ExerciseFormState = {
@@ -34,6 +38,8 @@ const initialState: ExerciseFormState = {
   pasos: "",
   descripcion: "",
   materiales: "",
+  progresiones: "",
+  variantes: "",
 };
 
 const toFormState = (exercise: ExerciseRecord | null): ExerciseFormState =>
@@ -47,6 +53,8 @@ const toFormState = (exercise: ExerciseRecord | null): ExerciseFormState =>
         pasos: exercise.pasos.join(", "),
         descripcion: exercise.descripcion,
         materiales: exercise.materiales.join(", "),
+        progresiones: exercise.progresiones.join(", "),
+        variantes: exercise.variantes.join(", "),
       }
     : initialState;
 
@@ -55,6 +63,14 @@ const parseExerciseRecord = (value: unknown): ExerciseRecord | null => {
   const record = value as Record<string, unknown>;
   const isStringArray = (items: unknown): items is string[] =>
     Array.isArray(items) && items.every((item) => typeof item === "string");
+  const readOptionalStringArray = (items: unknown): string[] | null =>
+    items === undefined || items === null
+      ? []
+      : isStringArray(items)
+        ? items
+        : null;
+  const progresiones = readOptionalStringArray(record.progresiones);
+  const variantes = readOptionalStringArray(record.variantes);
 
   if (
     (typeof record.id !== "number" && typeof record.id !== "string") ||
@@ -65,6 +81,8 @@ const parseExerciseRecord = (value: unknown): ExerciseRecord | null => {
     !isStringArray(record.categorias) ||
     !isStringArray(record.pasos) ||
     !isStringArray(record.materiales) ||
+    progresiones === null ||
+    variantes === null ||
     (typeof record.descripcion !== "string" && record.descripcion !== null)
   ) {
     return null;
@@ -80,6 +98,8 @@ const parseExerciseRecord = (value: unknown): ExerciseRecord | null => {
     pasos: record.pasos,
     descripcion: record.descripcion || "",
     materiales: record.materiales,
+    progresiones,
+    variantes,
   };
 };
 
@@ -89,11 +109,7 @@ interface ExerciseFormProps {
   onCancel: () => void;
 }
 
-const ExerciseForm = ({
-  exercise,
-  onSaved,
-  onCancel,
-}: ExerciseFormProps) => {
+const ExerciseForm = ({ exercise, onSaved, onCancel }: ExerciseFormProps) => {
   const { user } = useAuth();
   const [formData, setFormData] = useState<ExerciseFormState>(() =>
     toFormState(exercise),
@@ -260,6 +276,10 @@ const ExerciseForm = ({
               <option value="Principiante">Principiante</option>
               <option value="Intermedio">Intermedio</option>
               <option value="Avanzado">Avanzado</option>
+              <option value="Super Avanzado">Super Avanzado</option>
+              <option value="Elite">Elite</option>
+              <option value="Inhumano">Inhumano</option>
+              <option value="Imposible">Imposible</option>
             </select>
           </div>
 
@@ -317,6 +337,42 @@ const ExerciseForm = ({
             />
           </div>
 
+          <div>
+            <label
+              htmlFor="progresiones"
+              className="mb-2 block text-xs font-semibold text-(--text-color)"
+            >
+              Progresiones
+            </label>
+            <input
+              id="progresiones"
+              name="progresiones"
+              type="text"
+              value={formData.progresiones}
+              onChange={handleChange}
+              placeholder="Flexión inclinada, Flexión"
+              className="w-full rounded-xl border border-(--border-color) bg-(--background-color) px-4 py-3 text-sm text-(--text-color) outline-none transition placeholder:text-(--subtext-color) focus:border-(--primary-color) focus:ring-2 focus:ring-(--primary-color)/10"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="variantes"
+              className="mb-2 block text-xs font-semibold text-(--text-color)"
+            >
+              Variantes
+            </label>
+            <input
+              id="variantes"
+              name="variantes"
+              type="text"
+              value={formData.variantes}
+              onChange={handleChange}
+              placeholder="Flexión diamante, Flexión amplia"
+              className="w-full rounded-xl border border-(--border-color) bg-(--background-color) px-4 py-3 text-sm text-(--text-color) outline-none transition placeholder:text-(--subtext-color) focus:border-(--primary-color) focus:ring-2 focus:ring-(--primary-color)/10"
+            />
+          </div>
+
           <div className="sm:col-span-2">
             <label
               htmlFor="descripcion"
@@ -337,8 +393,10 @@ const ExerciseForm = ({
         </div>
 
         <p className="text-xs text-(--subtext-color)">
-          Separa músculos, categorías, materiales y pasos con comas si agregas
-          varios elementos.
+          Separa músculos, categorías, materiales, pasos, progresiones y
+          variantes con comas si agregas varios elementos. Progresiones y
+          variantes deben coincidir con el nombre de una skill existente para
+          que se pueda abrir su ficha.
         </p>
 
         {errorMessage && (

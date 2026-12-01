@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiFetch } from "../../shared/utils/api";
+import useDocumentTitle from "../../shared/hooks/useDocumentTitle";
 
 interface Skill {
   id: string | number;
@@ -12,7 +13,14 @@ interface Skill {
   descripcion?: string;
   pasos?: string[];
   materiales?: string[];
+  progresiones?: string[];
+  variantes?: string[];
 }
+
+const isOptionalStringArray = (value: unknown) =>
+  value === undefined ||
+  value === null ||
+  (Array.isArray(value) && value.every((item) => typeof item === "string"));
 
 const isSkill = (value: unknown): value is Skill => {
   if (typeof value !== "object" || value === null) return false;
@@ -26,24 +34,36 @@ const isSkill = (value: unknown): value is Skill => {
     Array.isArray(skill.musculos) &&
     skill.musculos.every((muscle) => typeof muscle === "string") &&
     Array.isArray(skill.categorias) &&
-    skill.categorias.every((category) => typeof category === "string")
+    skill.categorias.every((category) => typeof category === "string") &&
+    isOptionalStringArray(skill.progresiones) &&
+    isOptionalStringArray(skill.variantes)
   );
 };
 
 const difficultyStyles: Record<string, string> = {
   Principiante: "border-lime-300/25 bg-lime-300/10 text-lime-200",
-  Intermedio: "border-amber-300/25 bg-amber-300/10 text-amber-200",
-  Avanzado: "border-rose-300/25 bg-rose-300/10 text-rose-200",
+  Intermedio: "border-sky-300/25 bg-sky-300/10 text-sky-300",
+  Avanzado: "border-amber-300/25 bg-amber-300/10 text-amber-200",
+  SuperAvanzado: "border-purple-300/25 bg-purple-300/10 text-purple-200",
+  Elite: "border-yellow-300/25 bg-yellow-300/10 text-yellow-200",
+  Inhumano: "border-pink-300/25 bg-pink-300/10 text-pink-200",
+  Imposible: "border-red-300/25 bg-red-300/10 text-red-200",
 };
 
 const ExerciseDetailPage = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [exercise, setExercise] = useState<Skill | null>(null);
+  const [allExercises, setAllExercises] = useState<Skill[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const [imageUnavailable, setImageUnavailable] = useState<string | null>(null);
+
+  useDocumentTitle(
+    exercise?.nombre ||
+      (error ? "Ejercicio no disponible" : "Ficha de ejercicio"),
+  );
 
   useEffect(() => {
     let active = true;
@@ -57,6 +77,7 @@ const ExerciseDetailPage = () => {
 
       setLoading(true);
       setError(null);
+      setExercise(null);
 
       try {
         const response = await apiFetch("/exercises/skills");
@@ -82,6 +103,7 @@ const ExerciseDetailPage = () => {
         const selectedExercise = data.find((item) => String(item.id) === id);
 
         if (active) {
+          setAllExercises(data);
           setExercise(selectedExercise ?? null);
           if (!selectedExercise) {
             setError(
@@ -110,6 +132,18 @@ const ExerciseDetailPage = () => {
 
   const muscles = exercise?.musculos ?? [];
   const categories = exercise?.categorias ?? [];
+  const resolveRelatedExercise = (name: string) => {
+    const normalizedName = name.trim().toLocaleLowerCase();
+    return allExercises.find(
+      (item) => item.nombre.trim().toLocaleLowerCase() === normalizedName,
+    );
+  };
+  const progressions = exercise?.progresiones ?? [];
+  const variations = exercise?.variantes ?? [];
+  const relatedGroups: [string, string[]][] = [
+    ["Progresiones", progressions],
+    ["Variantes", variations],
+  ];
   const difficultyClass = exercise
     ? (difficultyStyles[exercise.dificultad] ??
       "border-white/10 bg-white/5 text-white/70")
@@ -338,14 +372,10 @@ const ExerciseDetailPage = () => {
                 strokeLinecap="round"
                 strokeLinejoin="round"
               >
-                <path
-                  d="M3 9v6m3-9v12m12-12v12m3-9v6M6 12h12"
-                />
+                <path d="M3 9v6m3-9v12m12-12v12m3-9v6M6 12h12" />
               </svg>
 
-              <h3 className="text-sm font-semibold text-white">
-                Materiales
-              </h3>
+              <h3 className="text-sm font-semibold text-white">Materiales</h3>
             </div>
 
             <ul className="space-y-2 text-sm leading-6 text-white/60">
@@ -388,6 +418,73 @@ const ExerciseDetailPage = () => {
         </div>
       </section>
 
+      {(progressions.length > 0 || variations.length > 0) && (
+        <section className="mt-8">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-(--primary-color) ">
+            Sigue explorando
+          </p>
+          <h2 className="mt-2 text-2xl font-bold text-white">
+            Progresiones y variantes
+          </h2>
+          <div className="mt-5 grid gap-4 md:grid-cols-2">
+            {relatedGroups.map(([title, relatedExercises]) => (
+              <article
+                key={title}
+                className="rounded-3xl border border-white/8 bg-linear-to-br from-white/[0.06] to-white/[0.02] p-5 sm:p-6"
+              >
+                <h3 className="text-lg font-semibold text-white">{title}</h3>
+                {relatedExercises.length > 0 ? (
+                  <ul className="mt-4 space-y-3">
+                    {relatedExercises.map((name, index) => {
+                      const relatedExercise = resolveRelatedExercise(name);
+                      const className =
+                        "flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm transition " +
+                        (relatedExercise
+                          ? "border-lime-300/15 bg-lime-300/5 text-white hover:border-lime-300/40 hover:bg-lime-300/10 focus-visible:outline-2 focus-visible:outline-(--primary-color)"
+                          : "cursor-not-allowed border-white/5 bg-black/10 text-white/40");
+
+                      return (
+                        <li key={`${name}-${index}`}>
+                          {relatedExercise ? (
+                            <Link
+                              to={`/dashboard/skills/${relatedExercise.id}`}
+                              className={className}
+                            >
+                              <span>{name}</span>
+                              <span
+                                aria-hidden="true"
+                                className="text-(--primary-color)"
+                              >
+                                →
+                              </span>
+                            </Link>
+                          ) : (
+                            <span
+                              aria-disabled="true"
+                              title="La ficha de esta skill todavía no está disponible."
+                              className={className}
+                            >
+                              <span>{name}</span>
+                              <span className="shrink-0 text-xs">
+                                No disponible
+                              </span>
+                            </span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="mt-4 text-sm text-white/45">
+                    No hay {title.toLocaleLowerCase()} registradas.
+                  </p>
+                )}
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section className="mt-8 grid gap-4 rounded-3xl border border-white/8 bg-linear-to-r from-white/4.5 to-transparent p-5 sm:grid-cols-[1fr_auto] sm:items-center sm:p-7">
         <div>
           <p className="mb-1 text-xs font-semibold uppercase tracking-[0.2em] text-(--primary-color)">
@@ -398,7 +495,6 @@ const ExerciseDetailPage = () => {
           </h2>
           <p className="max-w-2xl text-sm leading-6 text-white/50">
             Esta página muestra los datos disponibles para el ejercicio.
-            
           </p>
         </div>
         <Link

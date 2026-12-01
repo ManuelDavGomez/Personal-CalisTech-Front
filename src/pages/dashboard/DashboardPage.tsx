@@ -1,5 +1,6 @@
 import { Outlet, useLocation } from "react-router-dom";
 import SideNav from "../../shared/components/SideNav";
+import useDocumentTitle from "../../shared/hooks/useDocumentTitle";
 
 const DashboardPage = () => {
   const { pathname } = useLocation();
@@ -12,6 +13,19 @@ const DashboardPage = () => {
       : pathname.startsWith("/dashboard/profile")
         ? "Perfil"
       : "Resumen";
+  const documentTitle = pathname.startsWith("/dashboard/skills/")
+    ? "Ficha de ejercicio"
+    : pathname.startsWith("/dashboard/skills")
+      ? "Biblioteca de ejercicios"
+      : pathname.startsWith("/dashboard/sessions")
+        ? "Sesiones"
+        : pathname.startsWith("/dashboard/workout")
+          ? "Registrar entrenamiento"
+          : pathname.startsWith("/dashboard/profile")
+            ? "Mi perfil"
+            : "Inicio";
+
+  useDocumentTitle(documentTitle);
 
   return (
     <article className="min-h-screen bg-(--background-color) text-(--text-color)">

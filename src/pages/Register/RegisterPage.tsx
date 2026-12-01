@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../shared/context/AuthContext";
 import { apiFetch } from "../../shared/utils/api";
+import useDocumentTitle from "../../shared/hooks/useDocumentTitle";
 
 const RegisterPage = () => {
   const [formData, setFormData] = useState({
@@ -15,6 +16,8 @@ const RegisterPage = () => {
   const [successMessage, setSuccessMessage] = useState("");
   const navigate = useNavigate();
   const { user, loading } = useAuth();
+
+  useDocumentTitle("Crear cuenta");
 
   useEffect(() => {
     if (!loading && user) {
