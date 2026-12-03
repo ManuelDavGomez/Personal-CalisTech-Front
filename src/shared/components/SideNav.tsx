@@ -30,7 +30,7 @@ const navigationItems = [
     ),
   },
   {
-    label: "Registro",
+    label: "Entrenar Ahora",
     path: "/dashboard/workout",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" className="size-5" aria-hidden="true">

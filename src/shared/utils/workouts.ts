@@ -3,6 +3,7 @@ import { apiFetch } from "./api";
 export interface WorkoutSet {
   reps: number;
   weight: number;
+  durationSeconds?: number;
 }
 
 export interface WorkoutExercise {
@@ -10,6 +11,8 @@ export interface WorkoutExercise {
   name: string;
   difficulty: string;
   image: string;
+  usesWeight?: boolean;
+  targetType?: "reps" | "duration";
   muscles?: string[];
   setsCompleted?: number;
   sets: WorkoutSet[];
@@ -45,6 +48,10 @@ const isWorkoutRecord = (value: unknown): value is WorkoutRecord => {
         typeof item.name === "string" &&
         typeof item.difficulty === "string" &&
         typeof item.image === "string" &&
+        (item.usesWeight === undefined || typeof item.usesWeight === "boolean") &&
+        (item.targetType === undefined ||
+          item.targetType === "reps" ||
+          item.targetType === "duration") &&
         Array.isArray(item.sets) &&
         item.sets.every((set) => {
           if (typeof set !== "object" || set === null) return false;
@@ -53,7 +60,14 @@ const isWorkoutRecord = (value: unknown): value is WorkoutRecord => {
             typeof setData.reps === "number" &&
             Number.isFinite(setData.reps) &&
             typeof setData.weight === "number" &&
-            Number.isFinite(setData.weight)
+            Number.isFinite(setData.weight) &&
+            (setData.durationSeconds === undefined ||
+              (typeof setData.durationSeconds === "number" &&
+                Number.isFinite(setData.durationSeconds))) &&
+            (item.targetType !== "duration" ||
+              (typeof setData.durationSeconds === "number" &&
+                Number.isInteger(setData.durationSeconds) &&
+                setData.durationSeconds > 0))
           );
         })
       );

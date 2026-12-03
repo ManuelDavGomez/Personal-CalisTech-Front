@@ -66,6 +66,22 @@ const SideNavAdmin = () => {
         Librería
       </NavLink>
       <NavLink
+        to="/admin/users"
+        onClick={() => setIsOpen(false)}
+        className={({ isActive }) =>
+          `flex items-center gap-3 rounded-xl px-3 py-3 text-sm transition ${
+            isActive
+              ? "bg-(--primary-color)/10 font-semibold text-(--primary-color)"
+              : "font-medium text-(--subtext-color) hover:bg-(--secondary-color) hover:text-(--text-color)"
+          }`
+        }
+      >
+        <svg viewBox="0 0 24 24" fill="none" className="size-5" aria-hidden="true">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m12-13a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm2 5a4 4 0 0 1 4 4v2m-3-15a4 4 0 0 1 0 8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        Usuarios
+      </NavLink>
+      <NavLink
         to="/admin/routines"
         onClick={() => setIsOpen(false)}
         className={({ isActive }) =>

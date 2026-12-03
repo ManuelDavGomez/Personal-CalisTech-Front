@@ -472,7 +472,7 @@ const AdminDashboardPage = () => {
             Sigue construyendo Routesthenics
           </h2>
         </div>
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <Link
             to="/admin/library"
             className="group flex items-center gap-4 rounded-2xl border border-(--border-color) bg-(--tertiary-color) p-5 transition hover:border-(--primary-color)/40 hover:bg-(--secondary-color)"
@@ -509,6 +509,27 @@ const AdminDashboardPage = () => {
               </span>
               <span className="mt-1 block text-xs text-(--subtext-color)">
                 Diseña sesiones con ejercicios, series y repeticiones.
+              </span>
+            </span>
+            <span className="text-lg text-(--subtext-color) transition group-hover:translate-x-1 group-hover:text-(--primary-color)" aria-hidden="true">
+              →
+            </span>
+          </Link>
+          <Link
+            to="/admin/users"
+            className="group flex items-center gap-4 rounded-2xl border border-(--border-color) bg-(--tertiary-color) p-5 transition hover:border-(--primary-color)/40 hover:bg-(--secondary-color)"
+          >
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-(--primary-color)/10 text-(--primary-color)">
+              <svg viewBox="0 0 24 24" fill="none" className="size-5" aria-hidden="true">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m12-13a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm2 5a4 4 0 0 1 4 4v2m-3-15a4 4 0 0 1 0 8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-(--text-color)">
+                Ver usuarios
+              </span>
+              <span className="mt-1 block text-xs text-(--subtext-color)">
+                Explora la comunidad y su actividad.
               </span>
             </span>
             <span className="text-lg text-(--subtext-color) transition group-hover:translate-x-1 group-hover:text-(--primary-color)" aria-hidden="true">
