@@ -8,12 +8,16 @@ export interface RoutineExercise {
   muscles: string[];
   sets: number;
   reps: number;
+  targetType?: "reps" | "duration";
+  durationSeconds?: number | null;
 }
 
 export interface RoutineExerciseInput {
   id: string;
   sets: number;
   reps: number;
+  targetType: "reps" | "duration";
+  durationSeconds?: number;
 }
 
 export interface WorkoutRoutine {
@@ -43,7 +47,21 @@ const isRoutineExercise = (value: unknown): value is RoutineExercise => {
     typeof exercise.sets === "number" &&
     Number.isInteger(exercise.sets) &&
     typeof exercise.reps === "number" &&
-    Number.isInteger(exercise.reps)
+    Number.isInteger(exercise.reps) &&
+    (exercise.targetType === undefined ||
+      exercise.targetType === "reps" ||
+      exercise.targetType === "duration") &&
+    (exercise.durationSeconds === undefined ||
+      exercise.durationSeconds === null ||
+      (typeof exercise.durationSeconds === "number" &&
+        Number.isInteger(exercise.durationSeconds) &&
+        exercise.durationSeconds > 0 &&
+        exercise.durationSeconds <= 600)) &&
+    (exercise.targetType !== "duration" ||
+      (typeof exercise.durationSeconds === "number" &&
+        Number.isInteger(exercise.durationSeconds) &&
+        exercise.durationSeconds > 0 &&
+        exercise.durationSeconds <= 600))
   );
 };
 
@@ -95,11 +113,15 @@ const saveRoutine = async (
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...routine,
-        exercises: routine.exercises.map(({ id, sets, reps }) => ({
-          id,
-          sets,
-          reps,
-        })),
+        exercises: routine.exercises.map(
+          ({ id, sets, reps, targetType, durationSeconds }) => ({
+            id,
+            sets,
+            reps,
+            targetType,
+            ...(targetType === "duration" ? { durationSeconds } : {}),
+          }),
+        ),
       }),
     }),
   );

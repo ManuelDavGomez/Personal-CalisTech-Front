@@ -14,6 +14,10 @@ export interface ExerciseRecord {
   materiales: string[];
   progresiones: string[];
   variantes: string[];
+  video_url: string;
+  beneficios: string[];
+  consejos: string[];
+  errores_comunes: string[];
 }
 
 type ExerciseFormState = {
@@ -27,6 +31,10 @@ type ExerciseFormState = {
   materiales: string;
   progresiones: string;
   variantes: string;
+  video_url: string;
+  beneficios: string;
+  consejos: string;
+  errores_comunes: string;
 };
 
 const initialState: ExerciseFormState = {
@@ -40,6 +48,10 @@ const initialState: ExerciseFormState = {
   materiales: "",
   progresiones: "",
   variantes: "",
+  video_url: "",
+  beneficios: "",
+  consejos: "",
+  errores_comunes: "",
 };
 
 const toFormState = (exercise: ExerciseRecord | null): ExerciseFormState =>
@@ -55,6 +67,10 @@ const toFormState = (exercise: ExerciseRecord | null): ExerciseFormState =>
         materiales: exercise.materiales.join(", "),
         progresiones: exercise.progresiones.join(", "),
         variantes: exercise.variantes.join(", "),
+        video_url: exercise.video_url,
+        beneficios: exercise.beneficios.join("\n"),
+        consejos: exercise.consejos.join("\n"),
+        errores_comunes: exercise.errores_comunes.join("\n"),
       }
     : initialState;
 
@@ -71,6 +87,9 @@ const parseExerciseRecord = (value: unknown): ExerciseRecord | null => {
         : null;
   const progresiones = readOptionalStringArray(record.progresiones);
   const variantes = readOptionalStringArray(record.variantes);
+  const beneficios = readOptionalStringArray(record.beneficios);
+  const consejos = readOptionalStringArray(record.consejos);
+  const erroresComunes = readOptionalStringArray(record.errores_comunes);
 
   if (
     (typeof record.id !== "number" && typeof record.id !== "string") ||
@@ -83,6 +102,12 @@ const parseExerciseRecord = (value: unknown): ExerciseRecord | null => {
     !isStringArray(record.materiales) ||
     progresiones === null ||
     variantes === null ||
+    beneficios === null ||
+    consejos === null ||
+    erroresComunes === null ||
+    (record.video_url !== undefined &&
+      record.video_url !== null &&
+      typeof record.video_url !== "string") ||
     (typeof record.descripcion !== "string" && record.descripcion !== null)
   ) {
     return null;
@@ -100,6 +125,11 @@ const parseExerciseRecord = (value: unknown): ExerciseRecord | null => {
     materiales: record.materiales,
     progresiones,
     variantes,
+    video_url:
+      typeof record.video_url === "string" ? record.video_url : "",
+    beneficios,
+    consejos,
+    errores_comunes: erroresComunes,
   };
 };
 
@@ -234,6 +264,28 @@ const ExerciseForm = ({ exercise, onSaved, onCancel }: ExerciseFormProps) => {
           />
           <p className="mt-2 text-[11px] text-(--subtext-color)">
             Usa un enlace público para que la imagen pueda visualizarse.
+          </p>
+        </div>
+
+        <div>
+          <label
+            htmlFor="video_url"
+            className="mb-2 block text-xs font-semibold text-(--text-color)"
+          >
+            Video de demostración{" "}
+            <span className="font-normal text-(--subtext-color)">(opcional)</span>
+          </label>
+          <input
+            id="video_url"
+            name="video_url"
+            type="url"
+            value={formData.video_url}
+            onChange={handleChange}
+            placeholder="https://youtu.be/..."
+            className="w-full rounded-xl border border-(--border-color) bg-(--background-color) px-4 py-3 text-sm text-(--text-color) outline-none transition placeholder:text-(--subtext-color) focus:border-(--primary-color) focus:ring-2 focus:ring-(--primary-color)/10"
+          />
+          <p className="mt-2 text-[11px] text-(--subtext-color)">
+            Enlace público de YouTube o Vimeo. Se mostrará integrado en la ficha.
           </p>
         </div>
 
@@ -373,6 +425,60 @@ const ExerciseForm = ({ exercise, onSaved, onCancel }: ExerciseFormProps) => {
             />
           </div>
 
+          <div>
+            <label
+              htmlFor="beneficios"
+              className="mb-2 block text-xs font-semibold text-(--text-color)"
+            >
+              Beneficios
+            </label>
+            <textarea
+              id="beneficios"
+              name="beneficios"
+              value={formData.beneficios}
+              onChange={handleChange}
+              placeholder={"Fuerza del core\nControl corporal"}
+              rows={3}
+              className="w-full rounded-xl border border-(--border-color) bg-(--background-color) px-4 py-3 text-sm text-(--text-color) outline-none transition placeholder:text-(--subtext-color) focus:border-(--primary-color) focus:ring-2 focus:ring-(--primary-color)/10"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="consejos"
+              className="mb-2 block text-xs font-semibold text-(--text-color)"
+            >
+              Consejos técnicos
+            </label>
+            <textarea
+              id="consejos"
+              name="consejos"
+              value={formData.consejos}
+              onChange={handleChange}
+              placeholder={"Mantén el abdomen activo\nRespira de forma controlada"}
+              rows={3}
+              className="w-full rounded-xl border border-(--border-color) bg-(--background-color) px-4 py-3 text-sm text-(--text-color) outline-none transition placeholder:text-(--subtext-color) focus:border-(--primary-color) focus:ring-2 focus:ring-(--primary-color)/10"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="errores_comunes"
+              className="mb-2 block text-xs font-semibold text-(--text-color)"
+            >
+              Errores frecuentes
+            </label>
+            <textarea
+              id="errores_comunes"
+              name="errores_comunes"
+              value={formData.errores_comunes}
+              onChange={handleChange}
+              placeholder={"Arquear demasiado la espalda\nPerder la alineación"}
+              rows={3}
+              className="w-full rounded-xl border border-(--border-color) bg-(--background-color) px-4 py-3 text-sm text-(--text-color) outline-none transition placeholder:text-(--subtext-color) focus:border-(--primary-color) focus:ring-2 focus:ring-(--primary-color)/10"
+            />
+          </div>
+
           <div className="sm:col-span-2">
             <label
               htmlFor="descripcion"
@@ -394,9 +500,9 @@ const ExerciseForm = ({ exercise, onSaved, onCancel }: ExerciseFormProps) => {
 
         <p className="text-xs text-(--subtext-color)">
           Separa músculos, categorías, materiales, pasos, progresiones y
-          variantes con comas si agregas varios elementos. Progresiones y
-          variantes deben coincidir con el nombre de una skill existente para
-          que se pueda abrir su ficha.
+          variantes con comas. Escribe beneficios, consejos y errores frecuentes,
+          uno por línea. Progresiones y variantes deben coincidir con el nombre
+          de una skill existente para que se pueda abrir su ficha.
         </p>
 
         {errorMessage && (

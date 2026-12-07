@@ -1,4 +1,12 @@
-import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ChangeEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   formatDuration,
   getWorkouts,
@@ -6,9 +14,18 @@ import {
   type WorkoutExercise,
   type WorkoutRecord,
 } from "../../shared/utils/workouts";
-import { getRoutines, type WorkoutRoutine } from "../../shared/utils/routines";
+import {
+  getRoutines,
+  type RoutineExercise,
+  type WorkoutRoutine,
+} from "../../shared/utils/routines";
+import {
+  getPrograms,
+  type ProgramExercise,
+} from "../../shared/utils/programs";
 import { apiFetch } from "../../shared/utils/api";
 import useDocumentTitle from "../../shared/hooks/useDocumentTitle";
+import { useAuth } from "../../shared/context/AuthContext";
 
 interface Skill {
   id: string | number;
@@ -27,8 +44,126 @@ type Screen = "list" | "routine" | "exercise" | "workout";
 
 const defaultRestBetweenSetsSeconds = 60;
 const defaultRestBetweenExercisesSeconds = 90;
+const staticExercisePreparationSeconds = 5;
+const routineSessionStoragePrefix = "calistech-active-routine:";
 const getCurrentTime = () => Date.now();
-const normalizeFilterValue = (value: string) => value.trim().toLocaleLowerCase();
+const normalizeFilterValue = (value: string) =>
+  value.trim().toLocaleLowerCase();
+
+interface SavedRoutineSession {
+  routineId: string;
+  currentExercise: number;
+  currentSet: number;
+  elapsed: number;
+  restRemaining: number;
+  restType: "set" | "exercise" | null;
+  preparationRemaining?: number;
+  holdRemaining: number;
+  restBetweenSetsSeconds: number;
+  restBetweenExercisesSeconds: number;
+  programId?: string;
+  programPhaseId?: string;
+  programRoutine?: WorkoutRoutine;
+}
+
+interface ProgramLaunch {
+  programId: string;
+  programPhaseId: string;
+}
+
+const isRoutineExerciseSnapshot = (
+  value: unknown,
+): value is RoutineExercise => {
+  if (typeof value !== "object" || value === null) return false;
+  const exercise = value as Record<string, unknown>;
+  return (
+    typeof exercise.id === "string" &&
+    typeof exercise.name === "string" &&
+    typeof exercise.difficulty === "string" &&
+    typeof exercise.image === "string" &&
+    Array.isArray(exercise.muscles) &&
+    exercise.muscles.every((muscle) => typeof muscle === "string") &&
+    typeof exercise.sets === "number" &&
+    Number.isInteger(exercise.sets) &&
+    exercise.sets > 0 &&
+    typeof exercise.reps === "number" &&
+    Number.isInteger(exercise.reps) &&
+    exercise.reps > 0 &&
+    (exercise.targetType === undefined ||
+      exercise.targetType === "reps" ||
+      exercise.targetType === "duration") &&
+    (exercise.targetType !== "duration" ||
+      (typeof exercise.durationSeconds === "number" &&
+        Number.isInteger(exercise.durationSeconds) &&
+        exercise.durationSeconds > 0 &&
+        exercise.durationSeconds <= 600))
+  );
+};
+
+const isRoutineSnapshot = (value: unknown): value is WorkoutRoutine => {
+  if (typeof value !== "object" || value === null) return false;
+  const routine = value as Record<string, unknown>;
+  return (
+    typeof routine.id === "string" &&
+    typeof routine.name === "string" &&
+    typeof routine.difficulty === "string" &&
+    Array.isArray(routine.exercises) &&
+    routine.exercises.length > 0 &&
+    routine.exercises.every(isRoutineExerciseSnapshot)
+  );
+};
+
+const isSavedRoutineSession = (
+  value: unknown,
+): value is SavedRoutineSession => {
+  if (typeof value !== "object" || value === null) return false;
+  const session = value as Record<string, unknown>;
+  return (
+    typeof session.routineId === "string" &&
+    Number.isInteger(session.currentExercise) &&
+    Number.isInteger(session.currentSet) &&
+    Number.isInteger(session.elapsed) &&
+    Number.isInteger(session.restRemaining) &&
+    (session.restType === null ||
+      session.restType === "set" ||
+      session.restType === "exercise") &&
+    (session.preparationRemaining === undefined ||
+      (Number.isInteger(session.preparationRemaining) &&
+        (session.preparationRemaining as number) >= 0)) &&
+    Number.isInteger(session.holdRemaining) &&
+    Number.isInteger(session.restBetweenSetsSeconds) &&
+    Number.isInteger(session.restBetweenExercisesSeconds) &&
+    ((session.programId === undefined &&
+      session.programPhaseId === undefined) ||
+      (typeof session.programId === "string" &&
+        typeof session.programPhaseId === "string")) &&
+    (session.programRoutine === undefined ||
+      isRoutineSnapshot(session.programRoutine)) &&
+    (session.currentExercise as number) >= 0 &&
+    (session.currentSet as number) >= 1 &&
+    (session.elapsed as number) >= 0 &&
+    (session.restRemaining as number) >= 0 &&
+    (session.holdRemaining as number) >= 0 &&
+    (session.restBetweenSetsSeconds as number) >= 0 &&
+    (session.restBetweenExercisesSeconds as number) >= 0
+  );
+};
+
+const readProgramLaunch = (state: unknown): ProgramLaunch | null => {
+  if (typeof state !== "object" || state === null || !("programLaunch" in state)) {
+    return null;
+  }
+  const launch = state.programLaunch;
+  if (typeof launch !== "object" || launch === null) return null;
+  const value = launch as Record<string, unknown>;
+  return typeof value.programId === "string" &&
+    typeof value.programPhaseId === "string"
+    ? {
+        programId: value.programId,
+        programPhaseId: value.programPhaseId,
+      }
+    : null;
+};
 
 const uniqueFilterOptions = (values: string[]) => {
   const options = new Map<string, string>();
@@ -92,12 +227,24 @@ const difficultyStyles: Record<string, string> = {
 };
 
 const WorkoutSessionsPage = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const programLaunch = useMemo(
+    () => readProgramLaunch(location.state),
+    [location.state],
+  );
+  const programLaunchKey = programLaunch
+    ? `${programLaunch.programId}:${programLaunch.programPhaseId}`
+    : null;
+  const { user, loading: authLoading } = useAuth();
+  const storageKey = `${routineSessionStoragePrefix}${user?.id ?? "anonymous"}`;
   const [library, setLibrary] = useState<Skill[]>([]);
   const [routines, setRoutines] = useState<WorkoutRoutine[]>([]);
   const [routinesLoading, setRoutinesLoading] = useState(true);
   const [selectedRoutineId, setSelectedRoutineId] = useState<string | null>(
     null,
   );
+  const [programRoutineId, setProgramRoutineId] = useState<string | null>(null);
   const [history, setHistory] = useState<WorkoutRecord[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -121,30 +268,54 @@ const WorkoutSessionsPage = () => {
   const [restType, setRestType] = useState<"set" | "exercise" | null>(null);
   const [running, setRunning] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [recoveredSession, setRecoveredSession] = useState(false);
+  const [preparationRemaining, setPreparationRemaining] = useState(0);
+  const [holdRemaining, setHoldRemaining] = useState(0);
+  const [restoredSession, setRestoredSession] =
+    useState<SavedRoutineSession | null>(null);
+  const [storageReadyKey, setStorageReadyKey] = useState<string | null>(null);
   const startedAtRef = useRef(0);
   const elapsedBeforeStartRef = useRef(0);
+  const continueWorkoutRef = useRef<() => void>(() => {});
+  const programContextRef = useRef<{
+    programId: string;
+    programPhaseId: string;
+    routineId: string;
+  } | null>(null);
+  const handledProgramLaunchRef = useRef<string | null>(null);
   const selectedRoutine = routines.find(
     (routine) => routine.id === selectedRoutineId,
   );
+  const isProgramRoutine = programRoutineId === selectedRoutineId;
   const routineName = selectedRoutine?.name || "";
-  const routineExerciseConfigs = selectedRoutine?.exercises || [];
-  const routineSkills: Skill[] = routineExerciseConfigs.map((exercise) => {
-    const librarySkill = library.find(
-      (skill) => String(skill.id) === exercise.id,
-    );
-    return {
-      id: exercise.id,
-      nombre: exercise.name,
-      dificultad: exercise.difficulty,
-      url_img: exercise.image,
-      musculos: exercise.muscles,
-      categorias: librarySkill?.categorias || [],
-      descripcion: librarySkill?.descripcion,
-      pasos: librarySkill?.pasos || [],
-      materiales: librarySkill?.materiales || [],
-    };
-  });
-  const routineExercises = routineSkills.map(toWorkoutExercise);
+  const routineExerciseConfigs = useMemo(
+    () => selectedRoutine?.exercises || [],
+    [selectedRoutine],
+  );
+  const routineSkills: Skill[] = useMemo(
+    () =>
+      routineExerciseConfigs.map((exercise) => {
+        const librarySkill = library.find(
+          (skill) => String(skill.id) === exercise.id,
+        );
+        return {
+          id: exercise.id,
+          nombre: exercise.name,
+          dificultad: exercise.difficulty,
+          url_img: exercise.image,
+          musculos: exercise.muscles,
+          categorias: librarySkill?.categorias || [],
+          descripcion: librarySkill?.descripcion,
+          pasos: librarySkill?.pasos || [],
+          materiales: librarySkill?.materiales || [],
+        };
+      }),
+    [library, routineExerciseConfigs],
+  );
+  const routineExercises = useMemo(
+    () => routineSkills.map(toWorkoutExercise),
+    [routineSkills],
+  );
   const currentPageTitle =
     screen === "workout"
       ? routineSkills[currentExercise]?.nombre || "Entrenamiento"
@@ -160,6 +331,17 @@ const WorkoutSessionsPage = () => {
   const totalRoutineSets = routineExerciseConfigs.reduce(
     (total, exercise) => total + exercise.sets,
     0,
+  );
+  const startHoldCountdown = useCallback(
+    (exerciseIndex: number) => {
+      const exercise = routineExerciseConfigs[exerciseIndex];
+      const isTimedExercise = exercise?.targetType === "duration";
+      setPreparationRemaining(
+        isTimedExercise ? staticExercisePreparationSeconds : 0,
+      );
+      setHoldRemaining(isTimedExercise ? (exercise.durationSeconds ?? 30) : 0);
+    },
+    [routineExerciseConfigs],
   );
 
   useDocumentTitle(currentPageTitle);
@@ -218,6 +400,37 @@ const WorkoutSessionsPage = () => {
   }, []);
 
   useEffect(() => {
+    if (authLoading) return;
+    const timeout = window.setTimeout(() => {
+      try {
+        const storedSession = window.localStorage.getItem(storageKey);
+        if (storedSession) {
+          const parsedSession: unknown = JSON.parse(storedSession);
+          if (isSavedRoutineSession(parsedSession)) {
+            setRestoredSession(parsedSession);
+          } else {
+            window.localStorage.removeItem(storageKey);
+            setError("Se descartó una sesión guardada con datos inválidos.");
+            setRestoredSession(null);
+          }
+        } else {
+          setRestoredSession(null);
+        }
+      } catch (storageError) {
+        setError(
+          storageError instanceof Error
+            ? `No se pudo recuperar la sesión guardada: ${storageError.message}`
+            : "No se pudo recuperar la sesión guardada.",
+        );
+        setRestoredSession(null);
+      } finally {
+        setStorageReadyKey(storageKey);
+      }
+    }, 0);
+    return () => window.clearTimeout(timeout);
+  }, [authLoading, storageKey]);
+
+  useEffect(() => {
     let active = true;
     getRoutines()
       .then((loadedRoutines) => {
@@ -243,6 +456,125 @@ const WorkoutSessionsPage = () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (
+      !programLaunch ||
+      !programLaunchKey ||
+      routinesLoading ||
+      storageReadyKey !== storageKey ||
+      handledProgramLaunchRef.current === programLaunchKey
+    ) {
+      return;
+    }
+
+    handledProgramLaunchRef.current = programLaunchKey;
+    if (restoredSession) {
+      window.setTimeout(
+        () =>
+          setError(
+            "Tienes una sesión pendiente recuperada. Termínala antes de iniciar una fase de programa.",
+          ),
+        0,
+      );
+      navigate(location.pathname, { replace: true, state: null });
+      return;
+    }
+
+    let active = true;
+    const launchProgramPhase = async () => {
+      try {
+        const programs = await getPrograms();
+        if (!active) return;
+        const program = programs.find(
+          (item) => item.id === programLaunch.programId,
+        );
+        const phase = program?.phases.find(
+          (item) => item.id === programLaunch.programPhaseId,
+        );
+        const unlockedPhase = program?.phases.find((item) => !item.completed);
+        const isFirstPhase = program?.phases[0]?.id === phase?.id;
+
+        if (
+          !program ||
+          !phase ||
+          phase.completed ||
+          (program.startedAt
+            ? unlockedPhase?.id !== phase.id
+            : !isFirstPhase)
+        ) {
+          setError("Esta progresión ya no está disponible para entrenar.");
+          return;
+        }
+
+        const routineId = `program-${phase.id}`;
+        const routine: WorkoutRoutine = {
+          id: routineId,
+          name: `${program.name} · ${phase.title}`,
+          difficulty: program.difficulty,
+          exercises: phase.exercises.map(
+            (exercise: ProgramExercise): RoutineExercise => ({
+              id: exercise.id,
+              name: exercise.name,
+              difficulty: exercise.difficulty,
+              image: exercise.image,
+              muscles: exercise.muscles,
+              sets: exercise.sets,
+              reps: exercise.reps,
+              targetType: exercise.targetType,
+              ...(exercise.targetType === "duration"
+                ? { durationSeconds: exercise.durationSeconds ?? 30 }
+                : {}),
+            }),
+          ),
+        };
+        if (routine.exercises.length === 0) {
+          setError("Esta progresión todavía no tiene ejercicios configurados.");
+          return;
+        }
+
+        programContextRef.current = {
+          programId: program.id,
+          programPhaseId: phase.id,
+          routineId,
+        };
+        setProgramRoutineId(routineId);
+        setRoutines((current) => [
+          routine,
+          ...current.filter((item) => item.id !== routine.id),
+        ]);
+        setSelectedRoutineId(routine.id);
+        setView("routines");
+        setScreen("routine");
+      } catch (launchError) {
+        if (active) {
+          setError(
+            launchError instanceof Error
+              ? launchError.message
+              : "No se pudo cargar la rutina de esta progresión.",
+          );
+        }
+      } finally {
+        if (active) {
+          navigate(location.pathname, { replace: true, state: null });
+        }
+      }
+    };
+
+    void launchProgramPhase();
+    return () => {
+      active = false;
+    };
+  }, [
+    location.pathname,
+    navigate,
+    programLaunch,
+    programLaunchKey,
+    restoredSession,
+    routinesLoading,
+    storageKey,
+    storageReadyKey,
+  ]);
 
   useEffect(() => {
     let active = true;
@@ -286,12 +618,17 @@ const WorkoutSessionsPage = () => {
       if (restRemaining === 1) {
         setRestRemaining(0);
         if (restType === "set") {
-          setCurrentSet((set) => set + 1);
+          const nextSet = currentSet + 1;
+          setCurrentSet(nextSet);
+          startHoldCountdown(currentExercise);
         } else if (restType === "exercise") {
-          setCurrentExercise((index) =>
-            Math.min(index + 1, routineSkills.length - 1),
+          const nextExercise = Math.min(
+            currentExercise + 1,
+            routineSkills.length - 1,
           );
+          setCurrentExercise(nextExercise);
           setCurrentSet(1);
+          startHoldCountdown(nextExercise);
         }
         setRestType(null);
       } else {
@@ -299,7 +636,16 @@ const WorkoutSessionsPage = () => {
       }
     }, 1000);
     return () => window.clearTimeout(timeout);
-  }, [restRemaining, restType, running, routineSkills.length]);
+  }, [
+    currentExercise,
+    currentSet,
+    restRemaining,
+    restType,
+    running,
+    routineExerciseConfigs,
+    routineSkills.length,
+    startHoldCountdown,
+  ]);
 
   const filterMuscles = useMemo(
     () =>
@@ -345,8 +691,7 @@ const WorkoutSessionsPage = () => {
       (!muscleFilter ||
         routineMuscles.some(
           (muscle) =>
-            normalizeFilterValue(muscle) ===
-            normalizeFilterValue(muscleFilter),
+            normalizeFilterValue(muscle) === normalizeFilterValue(muscleFilter),
         )) &&
       (!difficultyFilter ||
         normalizeFilterValue(routine.difficulty) ===
@@ -361,8 +706,7 @@ const WorkoutSessionsPage = () => {
       workout.exercises.some((exercise) =>
         exercise.muscles?.some(
           (muscle) =>
-            normalizeFilterValue(muscle) ===
-            normalizeFilterValue(muscleFilter),
+            normalizeFilterValue(muscle) === normalizeFilterValue(muscleFilter),
         ),
       );
     const matchesDifficulty =
@@ -384,14 +728,20 @@ const WorkoutSessionsPage = () => {
 
   const startRoutine = () => {
     if (!selectedRoutine || selectedRoutine.exercises.length === 0) return;
+    if (programContextRef.current?.routineId !== selectedRoutine.id) {
+      programContextRef.current = null;
+      setProgramRoutineId(null);
+    }
     setCurrentExercise(0);
     setCurrentSet(1);
     setElapsed(0);
     setRestRemaining(0);
     setRestType(null);
+    startHoldCountdown(0);
     elapsedBeforeStartRef.current = 0;
     startedAtRef.current = getCurrentTime();
     setSaved(false);
+    setRecoveredSession(false);
     setScreen("workout");
     setRunning(true);
   };
@@ -411,25 +761,45 @@ const WorkoutSessionsPage = () => {
     setRunning(true);
   };
 
-  const finishRoutine = async () => {
+  const finishRoutine = useCallback(async () => {
     const durationSeconds = running
       ? elapsedBeforeStartRef.current +
         Math.floor((getCurrentTime() - startedAtRef.current) / 1000)
       : elapsed;
 
     try {
+      const programContext = programContextRef.current;
       const record = await saveWorkout({
         name: routineName,
         date: new Date().toISOString(),
         durationSeconds,
         exercises: routineExercises.map((exercise, index) => ({
           ...exercise,
+          targetType: routineExerciseConfigs[index].targetType ?? "reps",
           sets: Array.from(
             { length: routineExerciseConfigs[index].sets },
-            () => ({ reps: routineExerciseConfigs[index].reps, weight: 0 }),
+            () => ({
+              reps:
+                routineExerciseConfigs[index].targetType === "duration"
+                  ? 0
+                  : routineExerciseConfigs[index].reps,
+              weight: 0,
+              ...(routineExerciseConfigs[index].targetType === "duration"
+                ? {
+                    durationSeconds:
+                      routineExerciseConfigs[index].durationSeconds ?? 30,
+                  }
+                : {}),
+            }),
           ),
           setsCompleted: routineExerciseConfigs[index].sets,
         })),
+        ...(programContext?.routineId === selectedRoutineId
+          ? {
+              programId: programContext.programId,
+              programPhaseId: programContext.programPhaseId,
+            }
+          : {}),
       });
       setHistory((current) => [record, ...current]);
       setElapsed(durationSeconds);
@@ -437,6 +807,8 @@ const WorkoutSessionsPage = () => {
       setScreen("list");
       setView("history");
       setSaved(true);
+      programContextRef.current = null;
+      setProgramRoutineId(null);
     } catch (saveError) {
       setError(
         saveError instanceof Error
@@ -444,16 +816,26 @@ const WorkoutSessionsPage = () => {
           : "No se pudo guardar la sesión.",
       );
     }
-  };
+  }, [
+    elapsed,
+    routineExerciseConfigs,
+    routineExercises,
+    routineName,
+    running,
+    selectedRoutineId,
+  ]);
 
-  const continueWorkout = () => {
+  const continueWorkout = useCallback(() => {
+    setHoldRemaining(0);
     const setCount = routineExerciseConfigs[currentExercise]?.sets ?? 0;
     if (currentSet < setCount) {
       if (restBetweenSetsSeconds > 0) {
         setRestType("set");
         setRestRemaining(restBetweenSetsSeconds);
       } else {
-        setCurrentSet((set) => set + 1);
+        const nextSet = currentSet + 1;
+        setCurrentSet(nextSet);
+        startHoldCountdown(currentExercise);
       }
       return;
     }
@@ -463,27 +845,233 @@ const WorkoutSessionsPage = () => {
         setRestType("exercise");
         setRestRemaining(restBetweenExercisesSeconds);
       } else {
-        setCurrentExercise((index) => index + 1);
+        const nextExercise = currentExercise + 1;
+        setCurrentExercise(nextExercise);
         setCurrentSet(1);
+        startHoldCountdown(nextExercise);
       }
       return;
     }
 
     finishRoutine();
-  };
+  }, [
+    currentExercise,
+    currentSet,
+    finishRoutine,
+    restBetweenExercisesSeconds,
+    restBetweenSetsSeconds,
+    routineExerciseConfigs,
+    routineSkills.length,
+    startHoldCountdown,
+  ]);
 
   const skipRest = () => {
     setRestRemaining(0);
     if (restType === "set") {
-      setCurrentSet((set) => set + 1);
+      const nextSet = currentSet + 1;
+      setCurrentSet(nextSet);
+      startHoldCountdown(currentExercise);
     } else if (restType === "exercise") {
-      setCurrentExercise((index) =>
-        Math.min(index + 1, routineSkills.length - 1),
+      const nextExercise = Math.min(
+        currentExercise + 1,
+        routineSkills.length - 1,
       );
+      setCurrentExercise(nextExercise);
       setCurrentSet(1);
+      startHoldCountdown(nextExercise);
     }
     setRestType(null);
   };
+
+  useEffect(() => {
+    continueWorkoutRef.current = continueWorkout;
+  }, [continueWorkout]);
+
+  useEffect(() => {
+    if (storageReadyKey !== storageKey || restoredSession) {
+      return;
+    }
+    if (screen !== "workout" || !selectedRoutine) {
+      try {
+        window.localStorage.removeItem(storageKey);
+      } catch (storageError) {
+        const message =
+          storageError instanceof Error
+            ? `No se pudo limpiar la sesión guardada: ${storageError.message}`
+            : "No se pudo limpiar la sesión guardada.";
+        window.setTimeout(() => setError(message), 0);
+      }
+      return;
+    }
+
+    const activeSession: SavedRoutineSession = {
+      routineId: selectedRoutine.id,
+      currentExercise,
+      currentSet,
+      elapsed,
+      restRemaining,
+      restType,
+      preparationRemaining,
+      holdRemaining,
+      restBetweenSetsSeconds,
+      restBetweenExercisesSeconds,
+      ...(programContextRef.current?.routineId === selectedRoutine.id
+        ? {
+            programId: programContextRef.current.programId,
+            programPhaseId: programContextRef.current.programPhaseId,
+            programRoutine: selectedRoutine,
+          }
+        : {}),
+    };
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(activeSession));
+    } catch (storageError) {
+      const message =
+        storageError instanceof Error
+          ? `No se pudo guardar el progreso de la sesión: ${storageError.message}`
+          : "No se pudo guardar el progreso de la sesión.";
+      window.setTimeout(() => setError(message), 0);
+    }
+  }, [
+    currentExercise,
+    currentSet,
+    elapsed,
+    holdRemaining,
+    preparationRemaining,
+    restBetweenExercisesSeconds,
+    restBetweenSetsSeconds,
+    restRemaining,
+    restType,
+    restoredSession,
+    screen,
+    selectedRoutine,
+    storageKey,
+    storageReadyKey,
+  ]);
+
+  useEffect(() => {
+    if (!restoredSession || routines.length === 0) return;
+    const timeout = window.setTimeout(() => {
+      const routine =
+        routines.find((item) => item.id === restoredSession.routineId) ??
+        restoredSession.programRoutine;
+      const exercise = routine?.exercises[restoredSession.currentExercise];
+      if (!routine || !exercise || restoredSession.currentSet > exercise.sets) {
+        let errorMessage =
+          "No se pudo restaurar la sesión porque la rutina ya no existe o cambió.";
+        try {
+          window.localStorage.removeItem(storageKey);
+        } catch (storageError) {
+          errorMessage +=
+            storageError instanceof Error
+              ? ` No se pudo limpiar el progreso guardado: ${storageError.message}`
+              : " No se pudo limpiar el progreso guardado.";
+        }
+        setError(errorMessage);
+        setRestoredSession(null);
+        return;
+      }
+
+      const savedProgramRoutine = restoredSession.programRoutine;
+      if (
+        savedProgramRoutine &&
+        !routines.some((item) => item.id === savedProgramRoutine.id)
+      ) {
+        setRoutines((current) => [
+          savedProgramRoutine,
+          ...current,
+        ]);
+      }
+      setSelectedRoutineId(routine.id);
+      setCurrentExercise(restoredSession.currentExercise);
+      setCurrentSet(restoredSession.currentSet);
+      setElapsed(restoredSession.elapsed);
+      elapsedBeforeStartRef.current = restoredSession.elapsed;
+      startedAtRef.current = getCurrentTime();
+      setRestRemaining(restoredSession.restRemaining);
+      setRestType(restoredSession.restType);
+      setPreparationRemaining(restoredSession.preparationRemaining ?? 0);
+      setHoldRemaining(restoredSession.holdRemaining);
+      setRestBetweenSetsSeconds(restoredSession.restBetweenSetsSeconds);
+      setRestBetweenExercisesSeconds(
+        restoredSession.restBetweenExercisesSeconds,
+      );
+      programContextRef.current =
+        restoredSession.programId && restoredSession.programPhaseId
+          ? {
+              programId: restoredSession.programId,
+              programPhaseId: restoredSession.programPhaseId,
+              routineId: routine.id,
+            }
+          : null;
+      setProgramRoutineId(
+        restoredSession.programId && restoredSession.programPhaseId
+          ? routine.id
+          : null,
+      );
+      setRunning(false);
+      setRecoveredSession(true);
+      setScreen("workout");
+      setRestoredSession(null);
+    }, 0);
+    return () => window.clearTimeout(timeout);
+  }, [restoredSession, routines, storageKey]);
+
+  useEffect(() => {
+    if (
+      !running ||
+      restRemaining > 0 ||
+      preparationRemaining > 0 ||
+      holdRemaining > 0
+    ) {
+      return;
+    }
+    const exercise = routineExerciseConfigs[currentExercise];
+    if (exercise?.targetType !== "duration") return;
+    const timeout = window.setTimeout(() => continueWorkoutRef.current(), 0);
+    return () => window.clearTimeout(timeout);
+  }, [
+    currentExercise,
+    currentSet,
+    holdRemaining,
+    preparationRemaining,
+    restRemaining,
+    routineExerciseConfigs,
+    running,
+  ]);
+
+  useEffect(() => {
+    if (
+      !running ||
+      restRemaining > 0 ||
+      preparationRemaining > 0 ||
+      holdRemaining <= 0 ||
+      routineExerciseConfigs[currentExercise]?.targetType !== "duration"
+    ) {
+      return;
+    }
+    const timeout = window.setTimeout(
+      () => setHoldRemaining((remaining) => Math.max(remaining - 1, 0)),
+      1000,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [
+    currentExercise,
+    holdRemaining,
+    preparationRemaining,
+    restRemaining,
+    routineExerciseConfigs,
+    running,
+  ]);
+
+  useEffect(() => {
+    if (!running || restRemaining > 0 || preparationRemaining <= 0) return;
+    const timeout = window.setTimeout(
+      () => setPreparationRemaining((remaining) => Math.max(remaining - 1, 0)),
+      1000,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [preparationRemaining, restRemaining, running]);
 
   const updateRestDuration = (
     event: ChangeEvent<HTMLInputElement>,
@@ -498,6 +1086,17 @@ const WorkoutSessionsPage = () => {
     setSelectedExercise(null);
   };
 
+  const backFromRoutine = () => {
+    const programContext = programContextRef.current;
+    if (programContext?.routineId === selectedRoutineId) {
+      navigate("/dashboard/programs", {
+        state: { programId: programContext.programId },
+      });
+      return;
+    }
+    backToRoutineList();
+  };
+
   if (screen === "workout") {
     const exercise = routineSkills[currentExercise];
     const nextExercise = routineSkills[currentExercise + 1];
@@ -505,15 +1104,22 @@ const WorkoutSessionsPage = () => {
     const setCount = routineExerciseConfigs[currentExercise]?.sets ?? 0;
     const isLastSet = currentSet >= setCount;
     const isLastExercise = currentExercise >= routineSkills.length - 1;
-    const continueLabel = !isLastSet
-      ? restBetweenSetsSeconds > 0
-        ? "Completar serie y descansar"
-        : "Siguiente serie"
-      : !isLastExercise
-        ? restBetweenExercisesSeconds > 0
-          ? "Completar ejercicio y descansar"
-          : "Siguiente ejercicio"
-        : "Finalizar y guardar entrenamiento";
+    const isTimedExercise =
+      routineExerciseConfigs[currentExercise]?.targetType === "duration";
+    const continueLabel =
+      isTimedExercise && preparationRemaining > 0
+        ? "Prepárate para mantener la posición..."
+        : isTimedExercise && holdRemaining > 0
+          ? "Cuenta regresiva en curso..."
+          : !isLastSet
+            ? restBetweenSetsSeconds > 0
+              ? "Completar serie y descansar"
+              : "Siguiente serie"
+            : !isLastExercise
+              ? restBetweenExercisesSeconds > 0
+                ? "Completar ejercicio y descansar"
+                : "Siguiente ejercicio"
+              : "Finalizar y guardar entrenamiento";
 
     return (
       <article className="mx-auto max-w-4xl pb-12">
@@ -522,6 +1128,8 @@ const WorkoutSessionsPage = () => {
           onClick={() => {
             setRunning(false);
             setRestRemaining(0);
+            programContextRef.current = null;
+            setProgramRoutineId(null);
             backToRoutineList();
           }}
           className="mb-6 text-sm font-semibold text-(--subtext-color) transition hover:text-(--primary-color)"
@@ -553,6 +1161,12 @@ const WorkoutSessionsPage = () => {
               </button>
             </div>
           </div>
+
+          {recoveredSession && !running && (
+            <p className="border-b border-(--border-color) bg-(--primary-color)/5 px-5 py-3 text-sm text-(--primary-color)">
+              Sesión recuperada. Pulsa Reanudar para continuar.
+            </p>
+          )}
 
           {restRemaining > 0 ? (
             <div className="p-5 sm:p-8">
@@ -637,8 +1251,9 @@ const WorkoutSessionsPage = () => {
                       Serie {currentSet} de {setCount}
                     </p>
                     <p className="mt-1 text-xs text-(--subtext-color)">
-                      Objetivo: {routineExerciseConfigs[currentExercise]?.reps}{" "}
-                      repeticiones por serie
+                      {isTimedExercise
+                        ? `Mantener posición durante ${routineExerciseConfigs[currentExercise]?.durationSeconds ?? 30} segundos`
+                        : `Objetivo: ${routineExerciseConfigs[currentExercise]?.reps} repeticiones por serie`}
                     </p>
                     <p className="mt-2 text-sm text-(--subtext-color)">
                       {exercise.musculos.join(" · ") ||
@@ -674,10 +1289,33 @@ const WorkoutSessionsPage = () => {
                     Este es el último ejercicio de la rutina.
                   </p>
                 )}
+                {isTimedExercise && (
+                  <div
+                    className="mt-6 rounded-2xl border border-amber-300/20 bg-amber-300/5 p-5 text-center"
+                    aria-live="polite"
+                  >
+                    <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-200">
+                      {preparationRemaining > 0
+                        ? "Prepárate para mantener la posición"
+                        : "Tiempo de aguante"}
+                    </p>
+                    <p className="mt-2 font-(--font-space) text-5xl font-bold tabular-nums text-amber-200">
+                      {formatDuration(
+                        preparationRemaining > 0
+                          ? preparationRemaining
+                          : holdRemaining,
+                      )}
+                    </p>
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={continueWorkout}
-                  className="mt-6 w-full rounded-xl bg-(--primary-color) px-5 py-4 text-sm font-bold text-black transition hover:brightness-110"
+                  disabled={
+                    isTimedExercise &&
+                    (preparationRemaining > 0 || holdRemaining > 0)
+                  }
+                  className="mt-6 w-full rounded-xl bg-(--primary-color) px-5 py-4 text-sm font-bold text-black transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {continueLabel}
                 </button>
@@ -812,10 +1450,10 @@ const WorkoutSessionsPage = () => {
       <article className="mx-auto max-w-5xl pb-12">
         <button
           type="button"
-          onClick={backToRoutineList}
+          onClick={backFromRoutine}
           className="mb-6 text-sm font-semibold text-(--subtext-color) transition hover:text-(--primary-color)"
         >
-          ← Volver a sesiones
+          {isProgramRoutine ? "← Volver a las fases del programa" : "← Volver a sesiones"}
         </button>
         <header className="mb-6 rounded-3xl border border-(--border-color) bg-(--secondary-color) p-6 sm:p-8">
           <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-(--primary-color)">
@@ -957,11 +1595,15 @@ const WorkoutSessionsPage = () => {
               </button>
               <div className="flex items-center justify-between border-t border-(--border-color) px-4 py-3">
                 <span className="text-xs font-semibold text-(--subtext-color)">
-                  Series · repeticiones
+                  {routineExerciseConfigs[index]?.targetType === "duration"
+                    ? "Series · aguante"
+                    : "Series · repeticiones"}
                 </span>
                 <span className="font-bold tabular-nums text-(--primary-color)">
                   {routineExerciseConfigs[index]?.sets} ×{" "}
-                  {routineExerciseConfigs[index]?.reps}
+                  {routineExerciseConfigs[index]?.targetType === "duration"
+                    ? `${routineExerciseConfigs[index]?.durationSeconds ?? 30} s`
+                    : `${routineExerciseConfigs[index]?.reps} reps`}
                 </span>
               </div>
             </article>
@@ -1050,10 +1692,10 @@ const WorkoutSessionsPage = () => {
           <span className="sr-only">Filtrar por músculo</span>
           <select
             value={muscleFilter}
-          onChange={(event) => {
-            setMuscleFilter(event.target.value);
-            setVisibleRoutineCount(6);
-          }}
+            onChange={(event) => {
+              setMuscleFilter(event.target.value);
+              setVisibleRoutineCount(6);
+            }}
             className="w-full rounded-xl border border-(--border-color) bg-(--tertiary-color) px-4 py-3 text-sm text-white outline-none focus:border-(--primary-color)"
           >
             <option value="">Todas las partes del cuerpo</option>
@@ -1157,8 +1799,7 @@ const WorkoutSessionsPage = () => {
                           (total, exercise) => total + exercise.sets,
                           0,
                         )}{" "}
-                        series · Ver rutina{" "}
-                        <span aria-hidden="true">→</span>
+                        series · Ver rutina <span aria-hidden="true">→</span>
                       </span>
                     </span>
                   </button>

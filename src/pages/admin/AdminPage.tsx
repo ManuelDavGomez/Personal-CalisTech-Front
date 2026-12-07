@@ -10,17 +10,21 @@ const AdminPage = () => {
       ? "Biblioteca"
       : location.pathname === "/admin/routines"
         ? "Rutinas"
-        : location.pathname === "/admin/users"
-          ? "Usuarios"
-        : "Resumen";
+        : location.pathname === "/admin/programs"
+          ? "Programas"
+          : location.pathname === "/admin/users"
+            ? "Usuarios"
+            : "Resumen";
   const documentTitle =
     location.pathname === "/admin/library"
       ? "Administrar biblioteca de ejercicios"
       : location.pathname === "/admin/routines"
         ? "Editor de rutinas"
-        : location.pathname === "/admin/users"
-          ? "Gestión de usuarios"
-        : "Administración";
+        : location.pathname === "/admin/programs"
+          ? "Editor de programas"
+          : location.pathname === "/admin/users"
+            ? "Gestión de usuarios"
+            : "Administración";
 
   useDocumentTitle(documentTitle);
 

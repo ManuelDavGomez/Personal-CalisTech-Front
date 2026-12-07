@@ -2,7 +2,7 @@
 
 ## Sesiones y datos
 
-La autenticación usa una cookie HttpOnly emitida por el backend; el token no se guarda en `localStorage` ni `sessionStorage`. Los entrenamientos se guardan por usuario en PostgreSQL. Al iniciar, el backend crea la tabla `workouts` si no existe; la base de datos y la tabla `users` deben estar configuradas previamente.
+La autenticación usa una cookie HttpOnly emitida por el backend; el token no se guarda en `localStorage` ni `sessionStorage`. Los entrenamientos y el progreso de programas se guardan por usuario en PostgreSQL; los programas y sus fases son contenido compartido. Al iniciar, el backend prepara las tablas necesarias para rutinas, programas y sesiones; la base de datos y la tabla `users` deben estar configuradas previamente. Cada fase de un programa enlaza una rutina guiada y exige un mínimo de sesiones completadas antes de desbloquear la siguiente.
 
 El frontend usa `` como API por defecto. Configura `VITE_API_URL` si el backend está en otra dirección. Configura `FRONTEND_URL` en el backend para permitir credenciales desde el origen del frontend. El backend escucha en el puerto `3000` por defecto y acepta `PORT` para cambiarlo.
 

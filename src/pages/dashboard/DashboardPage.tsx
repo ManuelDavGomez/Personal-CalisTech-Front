@@ -8,22 +8,26 @@ const DashboardPage = () => {
     ? "Biblioteca"
     : pathname.startsWith("/dashboard/sessions")
       ? "Sesiones"
-      : pathname.startsWith("/dashboard/workout")
-        ? "Registro de entrenamiento"
-      : pathname.startsWith("/dashboard/profile")
-        ? "Perfil"
-      : "Resumen";
+      : pathname.startsWith("/dashboard/programs")
+        ? "Programas"
+        : pathname.startsWith("/dashboard/workout")
+          ? "Registro de entrenamiento"
+          : pathname.startsWith("/dashboard/profile")
+            ? "Perfil"
+            : "Resumen";
   const documentTitle = pathname.startsWith("/dashboard/skills/")
     ? "Ficha de ejercicio"
     : pathname.startsWith("/dashboard/skills")
       ? "Biblioteca de ejercicios"
       : pathname.startsWith("/dashboard/sessions")
         ? "Sesiones"
-        : pathname.startsWith("/dashboard/workout")
-          ? "Registrar entrenamiento"
-          : pathname.startsWith("/dashboard/profile")
-            ? "Mi perfil"
-            : "Inicio";
+        : pathname.startsWith("/dashboard/programs")
+          ? "Programas"
+          : pathname.startsWith("/dashboard/workout")
+            ? "Registrar entrenamiento"
+            : pathname.startsWith("/dashboard/profile")
+              ? "Mi perfil"
+              : "Inicio";
 
   useDocumentTitle(documentTitle);
 

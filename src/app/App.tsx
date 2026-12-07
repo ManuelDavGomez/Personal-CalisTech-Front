@@ -9,10 +9,12 @@ import LibraryPage from "../pages/Library/LibraryPage.tsx";
 import ExerciseDetailPage from "../pages/Library/ExerciseDetailPage.tsx";
 import AdminLibraryPage from "../pages/admin/AdminLibraryPage.tsx";
 import AdminRoutinesPage from "../pages/admin/AdminRoutinesPage.tsx";
+import AdminProgramsPage from "../pages/admin/AdminProgramsPage.tsx";
 import AdminUsersPage from "../pages/admin/AdminUsersPage.tsx";
 import DashboardHomePage from "../pages/dashboard/DashboardHomePage.tsx";
 import WorkoutPage from "../pages/dashboard/WorkoutPage.tsx";
 import WorkoutSessionsPage from "../pages/dashboard/WorkoutSessionsPage.tsx";
+import ProgramsPage from "../pages/dashboard/ProgramsPage.tsx";
 import ProfilePage from "../pages/dashboard/ProfilePage.tsx";
 import LandingPage from "../pages/Landing/LandingPage";
 import { AuthProvider } from "../shared/context/AuthProvider";
@@ -33,6 +35,7 @@ function App() {
               <Route path="skills/:id" element={<ExerciseDetailPage />} />
               <Route path="workout" element={<WorkoutPage />} />
               <Route path="sessions" element={<WorkoutSessionsPage />} />
+              <Route path="programs" element={<ProgramsPage />} />
               <Route path="profile" element={<ProfilePage />} />
             </Route>
 
@@ -40,6 +43,7 @@ function App() {
               <Route index element={<AdminDashboardPage />} />
               <Route path="library" element={<AdminLibraryPage />} />
               <Route path="routines" element={<AdminRoutinesPage />} />
+              <Route path="programs" element={<AdminProgramsPage />} />
               <Route path="users" element={<AdminUsersPage />} />
             </Route>
           </Route>

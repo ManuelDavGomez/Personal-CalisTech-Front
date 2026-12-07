@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../shared/utils/api";
 import {
   formatDuration,
@@ -6,6 +6,7 @@ import {
   type WorkoutExercise,
   type WorkoutSet,
 } from "../../shared/utils/workouts";
+import { useAuth } from "../../shared/context/AuthContext";
 
 interface Skill {
   id: string | number;
@@ -16,6 +17,95 @@ interface Skill {
 }
 
 const emptySet = (): WorkoutSet => ({ reps: 10, weight: 0, durationSeconds: 30 });
+const preparationSeconds = 5;
+const workoutStorageKeyPrefix = "calistech-active-free-workout:";
+
+interface SavedWorkoutSession {
+  exercises: WorkoutExercise[];
+  workoutName: string;
+  elapsed: number;
+  currentExerciseIndex: number;
+  currentSetIndex: number;
+  restSeconds: number;
+  restRemaining: number;
+  preparationRemaining: number;
+  holdRemaining: number;
+}
+
+const isStoredWorkoutExercise = (value: unknown): value is WorkoutExercise => {
+  if (typeof value !== "object" || value === null) return false;
+  const exercise = value as Record<string, unknown>;
+  return (
+    typeof exercise.id === "string" &&
+    typeof exercise.name === "string" &&
+    typeof exercise.difficulty === "string" &&
+    typeof exercise.image === "string" &&
+    (exercise.usesWeight === undefined ||
+      typeof exercise.usesWeight === "boolean") &&
+    (exercise.targetType === undefined ||
+      exercise.targetType === "reps" ||
+      exercise.targetType === "duration") &&
+    (exercise.setsCompleted === undefined ||
+      (Number.isInteger(exercise.setsCompleted) &&
+        (exercise.setsCompleted as number) >= 0)) &&
+    Array.isArray(exercise.sets) &&
+    exercise.sets.length > 0 &&
+    exercise.sets.every((value) => {
+      if (typeof value !== "object" || value === null) return false;
+      const set = value as Record<string, unknown>;
+      return (
+        typeof set.reps === "number" &&
+        Number.isFinite(set.reps) &&
+        typeof set.weight === "number" &&
+        Number.isFinite(set.weight) &&
+        (set.durationSeconds === undefined ||
+          (typeof set.durationSeconds === "number" &&
+            Number.isFinite(set.durationSeconds))) &&
+        (exercise.targetType !== "duration" ||
+          (Number.isInteger(set.durationSeconds) &&
+            (set.durationSeconds as number) > 0))
+      );
+    })
+  );
+};
+
+const isSavedWorkoutSession = (value: unknown): value is SavedWorkoutSession => {
+  if (typeof value !== "object" || value === null) return false;
+  const session = value as Record<string, unknown>;
+  if (
+    !Array.isArray(session.exercises) ||
+    session.exercises.length === 0 ||
+    !session.exercises.every(isStoredWorkoutExercise) ||
+    typeof session.workoutName !== "string" ||
+    !Number.isInteger(session.elapsed) ||
+    !Number.isInteger(session.currentExerciseIndex) ||
+    !Number.isInteger(session.currentSetIndex) ||
+    ![30, 60, 90, 120, 180].includes(session.restSeconds as number) ||
+    !Number.isInteger(session.restRemaining) ||
+    !Number.isInteger(session.preparationRemaining) ||
+    !Number.isInteger(session.holdRemaining)
+  ) {
+    return false;
+  }
+
+  const exerciseIndex = session.currentExerciseIndex as number;
+  const setIndex = session.currentSetIndex as number;
+  if (
+    exerciseIndex < 0 ||
+    exerciseIndex >= session.exercises.length
+  ) {
+    return false;
+  }
+  const currentExercise = session.exercises[exerciseIndex];
+  return (
+    setIndex >= 0 &&
+    setIndex < currentExercise.sets.length &&
+    (session.elapsed as number) >= 0 &&
+    (session.restRemaining as number) >= 0 &&
+    (session.preparationRemaining as number) >= 0 &&
+    (session.holdRemaining as number) >= 0
+  );
+};
 
 const shuffleSkills = (skills: Skill[]) => {
   const shuffled = [...skills];
@@ -30,6 +120,8 @@ const shuffleSkills = (skills: Skill[]) => {
 };
 
 const WorkoutPage = () => {
+  const { user, loading: authLoading } = useAuth();
+  const storageKey = `${workoutStorageKeyPrefix}${user?.id ?? "anonymous"}`;
   const [library, setLibrary] = useState<Skill[]>([]);
   const [exercises, setExercises] = useState<WorkoutExercise[]>([]);
   const [setInputDrafts, setSetInputDrafts] = useState<Record<string, string>>({});
@@ -41,15 +133,21 @@ const WorkoutPage = () => {
   const [running, setRunning] = useState(false);
   const [restSeconds, setRestSeconds] = useState(60);
   const [restRemaining, setRestRemaining] = useState(0);
+  const [preparationRemaining, setPreparationRemaining] = useState(0);
+  const [holdRemaining, setHoldRemaining] = useState(0);
   const [saved, setSaved] = useState(false);
   const [workoutStarted, setWorkoutStarted] = useState(false);
+  const [recoveredWorkout, setRecoveredWorkout] = useState(false);
   const [currentExerciseIndex, setCurrentExerciseIndex] = useState(0);
   const [currentSetIndex, setCurrentSetIndex] = useState(0);
   const [finishConfirmation, setFinishConfirmation] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [storageReadyKey, setStorageReadyKey] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
   const previousRestRemainingRef = useRef(0);
   const audioContextRef = useRef<AudioContext | null>(null);
+  const completeCurrentSetRef = useRef<() => void>(() => {});
+  const autoCompletingSetRef = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -73,6 +171,47 @@ const WorkoutPage = () => {
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    if (authLoading) return;
+    const timeout = window.setTimeout(() => {
+      try {
+        const storedSession = window.localStorage.getItem(storageKey);
+        if (storedSession) {
+          const parsedSession: unknown = JSON.parse(storedSession);
+          if (!isSavedWorkoutSession(parsedSession)) {
+            window.localStorage.removeItem(storageKey);
+            setError("Se descartó un entrenamiento guardado con datos inválidos.");
+          } else {
+            setExercises(parsedSession.exercises);
+            setWorkoutName(parsedSession.workoutName);
+            setElapsed(parsedSession.elapsed);
+            setCurrentExerciseIndex(parsedSession.currentExerciseIndex);
+            setCurrentSetIndex(parsedSession.currentSetIndex);
+            setRestSeconds(parsedSession.restSeconds);
+            setRestRemaining(parsedSession.restRemaining);
+            setPreparationRemaining(parsedSession.preparationRemaining);
+            setHoldRemaining(parsedSession.holdRemaining);
+            setWorkoutStarted(true);
+            setRunning(false);
+            setSaved(false);
+            setRecoveredWorkout(true);
+            previousRestRemainingRef.current = parsedSession.restRemaining;
+          }
+        }
+      } catch (storageError) {
+        setError(
+          storageError instanceof Error
+            ? `No se pudo recuperar el entrenamiento: ${storageError.message}`
+            : "No se pudo recuperar el entrenamiento.",
+        );
+      } finally {
+        setStorageReadyKey(storageKey);
+      }
+    }, 0);
+
+    return () => window.clearTimeout(timeout);
+  }, [authLoading, storageKey]);
+
   function playRestFinishedSound() {
     const context = audioContextRef.current;
     if (!context) return;
@@ -95,6 +234,21 @@ const WorkoutPage = () => {
     });
   }
 
+  const startSetCountdown = useCallback(
+    (exerciseIndex: number, setIndex: number) => {
+      const exercise = exercises[exerciseIndex];
+      const set = exercise?.sets[setIndex];
+      const isTimedExercise =
+        exercise?.targetType === "duration" && set !== undefined;
+      setPreparationRemaining(isTimedExercise ? preparationSeconds : 0);
+      setHoldRemaining(
+        isTimedExercise ? (set.durationSeconds ?? 30) : 0,
+      );
+      autoCompletingSetRef.current = null;
+    },
+    [exercises],
+  );
+
   useEffect(() => {
     if (!running) return;
     timerRef.current = window.setInterval(() => setElapsed((value) => value + 1), 1000);
@@ -111,11 +265,25 @@ const WorkoutPage = () => {
       previousRestRemainingRef.current = 0;
       return;
     }
+    if (!running) return;
 
     previousRestRemainingRef.current = restRemaining;
-    const restTimer = window.setTimeout(() => setRestRemaining((value) => value - 1), 1000);
+    const restTimer = window.setTimeout(() => {
+      if (restRemaining === 1) {
+        setRestRemaining(0);
+        startSetCountdown(currentExerciseIndex, currentSetIndex);
+      } else {
+        setRestRemaining((value) => value - 1);
+      }
+    }, 1000);
     return () => window.clearTimeout(restTimer);
-  }, [restRemaining]);
+  }, [
+    currentExerciseIndex,
+    currentSetIndex,
+    restRemaining,
+    running,
+    startSetCountdown,
+  ]);
 
   const addExercise = (skill: Skill) => {
     if (exercises.some((exercise) => exercise.id === String(skill.id))) return;
@@ -199,15 +367,29 @@ const WorkoutPage = () => {
     );
   };
 
-  const startRest = () => {
-    if (!audioContextRef.current) {
-      audioContextRef.current = new AudioContext();
-    }
-    void audioContextRef.current.resume();
-    setRestRemaining(restSeconds);
-  };
+  const startRest = useCallback(
+    (exerciseIndex: number, setIndex: number) => {
+      setPreparationRemaining(0);
+      setHoldRemaining(0);
+      if (restSeconds <= 0) {
+        setRestRemaining(0);
+        startSetCountdown(exerciseIndex, setIndex);
+        return;
+      }
 
-  const stopRest = () => setRestRemaining(0);
+      if (!audioContextRef.current) {
+        audioContextRef.current = new AudioContext();
+      }
+      void audioContextRef.current.resume();
+      setRestRemaining(restSeconds);
+    },
+    [restSeconds, startSetCountdown],
+  );
+
+  const stopRest = () => {
+    setRestRemaining(0);
+    startSetCountdown(currentExerciseIndex, currentSetIndex);
+  };
 
   const hasConfiguredExercises =
     exercises.length > 0 &&
@@ -233,6 +415,96 @@ const WorkoutPage = () => {
   const currentExercise = exercises[currentExerciseIndex];
   const progressPercent = totalSets > 0 ? (completedSets / totalSets) * 100 : 0;
 
+  useEffect(() => {
+    if (storageReadyKey !== storageKey) return;
+
+    try {
+      if (!workoutStarted) {
+        window.localStorage.removeItem(storageKey);
+        return;
+      }
+
+      const session: SavedWorkoutSession = {
+        exercises,
+        workoutName,
+        elapsed,
+        currentExerciseIndex,
+        currentSetIndex,
+        restSeconds,
+        restRemaining,
+        preparationRemaining,
+        holdRemaining,
+      };
+      window.localStorage.setItem(storageKey, JSON.stringify(session));
+    } catch (storageError) {
+      const message =
+        storageError instanceof Error
+          ? `No se pudo guardar el progreso local: ${storageError.message}`
+          : "No se pudo guardar el progreso local.";
+      window.setTimeout(
+        () => setError((currentError) => currentError ?? message),
+        0,
+      );
+    }
+  }, [
+    currentExerciseIndex,
+    currentSetIndex,
+    elapsed,
+    exercises,
+    holdRemaining,
+    preparationRemaining,
+    restRemaining,
+    restSeconds,
+    storageKey,
+    storageReadyKey,
+    workoutName,
+    workoutStarted,
+  ]);
+
+  useEffect(() => {
+    if (
+      !running ||
+      restRemaining > 0 ||
+      workoutComplete ||
+      currentExercise?.targetType !== "duration"
+    ) {
+      return;
+    }
+
+    if (preparationRemaining > 0) {
+      const timer = window.setTimeout(
+        () => setPreparationRemaining((remaining) => remaining - 1),
+        1000,
+      );
+      return () => window.clearTimeout(timer);
+    }
+
+    if (holdRemaining > 0) {
+      const timer = window.setTimeout(
+        () => setHoldRemaining((remaining) => remaining - 1),
+        1000,
+      );
+      return () => window.clearTimeout(timer);
+    }
+
+    const activeSetKey = `${currentExerciseIndex}:${currentSetIndex}`;
+    if (autoCompletingSetRef.current === activeSetKey) return;
+    const timer = window.setTimeout(() => {
+      autoCompletingSetRef.current = activeSetKey;
+      completeCurrentSetRef.current();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [
+    currentExercise?.targetType,
+    currentExerciseIndex,
+    currentSetIndex,
+    holdRemaining,
+    preparationRemaining,
+    restRemaining,
+    running,
+    workoutComplete,
+  ]);
+
   const startWorkout = () => {
     if (!hasConfiguredExercises) {
       setError(
@@ -243,11 +515,14 @@ const WorkoutPage = () => {
 
     setError(null);
     setSaved(false);
+    setRecoveredWorkout(false);
     setExercises((current) =>
       current.map((exercise) => ({ ...exercise, setsCompleted: 0 })),
     );
     setCurrentExerciseIndex(0);
     setCurrentSetIndex(0);
+    setRestRemaining(0);
+    startSetCountdown(0, 0);
     setWorkoutStarted(true);
     setRunning(true);
   };
@@ -264,8 +539,17 @@ const WorkoutPage = () => {
     startWorkout();
   };
 
-  const completeCurrentSet = () => {
-    if (!running || restRemaining > 0 || !currentExercise) return;
+  const completeCurrentSet = useCallback(() => {
+    if (
+      !running ||
+      restRemaining > 0 ||
+      preparationRemaining > 0 ||
+      holdRemaining > 0 ||
+      !currentExercise ||
+      workoutComplete
+    ) {
+      return;
+    }
 
     const nextSetIndex = currentSetIndex + 1;
     const hasNextSet = nextSetIndex < currentExercise.sets.length;
@@ -286,20 +570,45 @@ const WorkoutPage = () => {
       ),
     );
 
-    if (!hasNextSet && !hasNextExercise) return;
+    if (!hasNextSet && !hasNextExercise) {
+      setRestRemaining(0);
+      setPreparationRemaining(0);
+      setHoldRemaining(0);
+      return;
+    }
 
+    let targetExerciseIndex = currentExerciseIndex;
+    let targetSetIndex = nextSetIndex;
     if (hasNextSet) {
       setCurrentSetIndex(nextSetIndex);
     } else {
       setCurrentExerciseIndex(nextExerciseIndex);
       setCurrentSetIndex(0);
+      targetExerciseIndex = nextExerciseIndex;
+      targetSetIndex = 0;
     }
-    startRest();
-  };
+    startRest(targetExerciseIndex, targetSetIndex);
+  }, [
+    currentExercise,
+    currentExerciseIndex,
+    currentSetIndex,
+    exercises.length,
+    holdRemaining,
+    preparationRemaining,
+    restRemaining,
+    running,
+    startRest,
+    workoutComplete,
+  ]);
+  useEffect(() => {
+    completeCurrentSetRef.current = completeCurrentSet;
+  }, [completeCurrentSet]);
 
   const discardWorkout = () => {
     setRunning(false);
     setRestRemaining(0);
+    setPreparationRemaining(0);
+    setHoldRemaining(0);
     setElapsed(0);
     setExercises([]);
     setCurrentExerciseIndex(0);
@@ -307,6 +616,7 @@ const WorkoutPage = () => {
     setWorkoutName("");
     setWorkoutStarted(false);
     setSaved(false);
+    setRecoveredWorkout(false);
     setError(null);
     setFinishConfirmation(false);
   };
@@ -336,6 +646,8 @@ const WorkoutPage = () => {
       );
       setRunning(false);
       setRestRemaining(0);
+      setPreparationRemaining(0);
+      setHoldRemaining(0);
       setElapsed(0);
       setExercises([]);
       setCurrentExerciseIndex(0);
@@ -343,6 +655,7 @@ const WorkoutPage = () => {
       setWorkoutName("");
       setWorkoutStarted(false);
       setSaved(true);
+      setRecoveredWorkout(false);
       setError(null);
       setFinishConfirmation(false);
     } catch (saveError) {
@@ -401,6 +714,11 @@ const WorkoutPage = () => {
       {saved && (
         <div className="mb-5 rounded-xl border border-lime-300/20 bg-lime-300/10 px-4 py-3 text-sm font-semibold text-lime-200">
           Entrenamiento guardado correctamente.
+        </div>
+      )}
+      {recoveredWorkout && (
+        <div className="mb-5 rounded-xl border border-sky-300/20 bg-sky-300/10 px-4 py-3 text-sm font-semibold text-sky-100">
+          Entrenamiento recuperado. Está pausado; reanúdalo cuando estés listo.
         </div>
       )}
       {error && (
@@ -470,8 +788,14 @@ const WorkoutPage = () => {
                     <div className="size-16 shrink-0 rounded-2xl bg-white/5 sm:size-20" />
                   )}
                   <div className="min-w-0">
-                    <p className={`text-[10px] font-bold uppercase tracking-[0.18em] ${restRemaining > 0 ? "text-amber-300" : "text-(--primary-color)"}`}>
-                      {restRemaining > 0 ? "Prepárate para la siguiente serie" : "Serie actual"}
+                    <p className={`text-[10px] font-bold uppercase tracking-[0.18em] ${restRemaining > 0 || preparationRemaining > 0 ? "text-amber-300" : "text-(--primary-color)"}`}>
+                      {restRemaining > 0
+                        ? "Prepárate para la siguiente serie"
+                        : preparationRemaining > 0
+                          ? "Prepárate para mantener la posición"
+                          : holdRemaining > 0
+                            ? "Mantén la posición"
+                            : "Serie actual"}
                     </p>
                     <h2 className="mt-1 truncate text-xl font-bold text-white sm:text-2xl">
                       {currentExercise.name}
@@ -517,6 +841,30 @@ const WorkoutPage = () => {
                         Saltar descanso
                       </button>
                     </>
+                  ) : preparationRemaining > 0 ? (
+                    <>
+                      <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-300">
+                        Prepárate
+                      </span>
+                      <span className="font-(--font-space) text-4xl font-bold tabular-nums text-white">
+                        {formatDuration(preparationRemaining)}
+                      </span>
+                      <span className="text-xs text-(--subtext-color)">
+                        Colócate en posición
+                      </span>
+                    </>
+                  ) : holdRemaining > 0 ? (
+                    <>
+                      <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-300">
+                        Mantén la posición
+                      </span>
+                      <span className="font-(--font-space) text-4xl font-bold tabular-nums text-white">
+                        {formatDuration(holdRemaining)}
+                      </span>
+                      <span className="text-xs text-(--subtext-color)">
+                        {running ? "La serie terminará al llegar a cero" : "Entrenamiento pausado"}
+                      </span>
+                    </>
                   ) : (
                     <>
                       <span className="text-xs text-(--subtext-color)">
@@ -525,7 +873,7 @@ const WorkoutPage = () => {
                       <button
                         type="button"
                         onClick={completeCurrentSet}
-                        disabled={!running}
+                        disabled={!running || preparationRemaining > 0 || holdRemaining > 0}
                         className="rounded-xl bg-(--primary-color) px-4 py-3 text-sm font-bold text-black transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         Terminar serie

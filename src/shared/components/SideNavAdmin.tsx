@@ -100,6 +100,23 @@ const SideNavAdmin = () => {
         </svg>
         Rutinas
       </NavLink>
+      <NavLink
+        to="/admin/programs"
+        onClick={() => setIsOpen(false)}
+        className={({ isActive }) =>
+          `flex items-center gap-3 rounded-xl px-3 py-3 text-sm transition ${
+            isActive
+              ? "bg-(--primary-color)/10 font-semibold text-(--primary-color)"
+              : "font-medium text-(--subtext-color) hover:bg-(--secondary-color) hover:text-(--text-color)"
+          }`
+        }
+      >
+        <svg viewBox="0 0 24 24" fill="none" className="size-5" aria-hidden="true">
+          <path d="M12 3 3.5 7.5 12 12l8.5-4.5L12 3Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+          <path d="m3.5 12 8.5 4.5 8.5-4.5M3.5 16.5 12 21l8.5-4.5" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+        </svg>
+        Programas
+      </NavLink>
     </nav>
   );
 

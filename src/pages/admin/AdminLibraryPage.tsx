@@ -26,13 +26,18 @@ const readExerciseList = (value: unknown): ExerciseRecord[] => {
       if (list === null || list === undefined) return [];
       return readList(list);
     };
+    const videoUrl =
+      typeof record.video_url === "string" ? record.video_url : "";
 
     if (
       (typeof record.id !== "number" && typeof record.id !== "string") ||
       typeof record.nombre !== "string" ||
       typeof record.dificultad !== "string" ||
       (typeof record.url_img !== "string" && record.url_img !== null) ||
-      (typeof record.descripcion !== "string" && record.descripcion !== null)
+      (typeof record.descripcion !== "string" && record.descripcion !== null) ||
+      (record.video_url !== undefined &&
+        record.video_url !== null &&
+        typeof record.video_url !== "string")
     ) {
       throw new Error("El servidor devolvió datos incompletos para un ejercicio.");
     }
@@ -49,6 +54,10 @@ const readExerciseList = (value: unknown): ExerciseRecord[] => {
       materiales: readList(record.materiales),
       progresiones: readOptionalList(record.progresiones),
       variantes: readOptionalList(record.variantes),
+      video_url: videoUrl,
+      beneficios: readOptionalList(record.beneficios),
+      consejos: readOptionalList(record.consejos),
+      errores_comunes: readOptionalList(record.errores_comunes),
     };
   });
 };
@@ -111,8 +120,12 @@ const AdminLibraryPage = () => {
       [
         exercise.nombre,
         exercise.dificultad,
+        exercise.video_url,
         ...exercise.musculos,
         ...exercise.categorias,
+        ...exercise.beneficios,
+        ...exercise.consejos,
+        ...exercise.errores_comunes,
       ]
         .join(" ")
         .toLowerCase()
@@ -244,6 +257,11 @@ const AdminLibraryPage = () => {
                 "Ajusta la dificultad",
                 "Piensa en el nivel técnico necesario.",
               ],
+              [
+                "04",
+                "Enseña la técnica",
+                "Añade un video, beneficios y consejos claros.",
+              ],
             ].map(([number, title, description]) => (
               <li key={number} className="flex gap-3">
                 <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-(--border-color) text-[10px] font-bold text-(--subtext-color)">
@@ -266,8 +284,8 @@ const AdminLibraryPage = () => {
             Consejo de calidad
           </p>
           <p className="mt-2 text-xs leading-5 text-(--subtext-color)">
-            Añade una imagen accesible mediante un enlace público para que el
-            ejercicio sea más fácil de reconocer.
+            Usa enlaces públicos para la imagen y el video; completa los
+            consejos técnicos y errores frecuentes para orientar la práctica.
           </p>
         </section>
       </aside>
@@ -354,6 +372,21 @@ const AdminLibraryPage = () => {
                   <p className="mt-2 line-clamp-2 text-xs text-(--subtext-color)">
                     {exercise.musculos.join(" · ") || "Músculos no especificados"}
                   </p>
+                  {(exercise.video_url ||
+                    exercise.beneficios.length > 0 ||
+                    exercise.consejos.length > 0 ||
+                    exercise.errores_comunes.length > 0) && (
+                    <p className="mt-2 text-[10px] font-semibold text-(--primary-color)">
+                      {[
+                        exercise.video_url && "Video",
+                        exercise.beneficios.length > 0 && "Beneficios",
+                        exercise.consejos.length > 0 && "Consejos",
+                        exercise.errores_comunes.length > 0 && "Errores",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  )}
                   <div className="mt-4 flex gap-2">
                     <button
                       type="button"

@@ -49,6 +49,16 @@ const navigationItems = [
     ),
   },
   {
+    label: "Programas",
+    path: "/dashboard/programs",
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" className="size-5" aria-hidden="true">
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+        <path d="m9 9 2 2 4-4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  {
     label: "Perfil",
     path: "/dashboard/profile",
     icon: (

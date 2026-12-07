@@ -25,6 +25,8 @@ export interface WorkoutRecord {
   date: string;
   durationSeconds: number;
   exercises: WorkoutExercise[];
+  programId?: string;
+  programPhaseId?: string;
 }
 
 const isWorkoutRecord = (value: unknown): value is WorkoutRecord => {
@@ -39,6 +41,9 @@ const isWorkoutRecord = (value: unknown): value is WorkoutRecord => {
     Number.isFinite(Date.parse(record.date)) &&
     typeof record.durationSeconds === "number" &&
     Number.isInteger(record.durationSeconds) &&
+    (record.programId === undefined || typeof record.programId === "string") &&
+    (record.programPhaseId === undefined ||
+      typeof record.programPhaseId === "string") &&
     Array.isArray(record.exercises) &&
     record.exercises.every((exercise) => {
       if (typeof exercise !== "object" || exercise === null) return false;

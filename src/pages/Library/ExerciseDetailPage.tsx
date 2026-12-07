@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiFetch } from "../../shared/utils/api";
+import {
+  getPrograms,
+  getProgramsForExercise,
+  type TrainingProgram,
+} from "../../shared/utils/programs";
 import useDocumentTitle from "../../shared/hooks/useDocumentTitle";
 
 interface Skill {
@@ -15,12 +20,62 @@ interface Skill {
   materiales?: string[];
   progresiones?: string[];
   variantes?: string[];
+  video_url?: string | null;
+  beneficios?: string[];
+  consejos?: string[];
+  errores_comunes?: string[];
 }
 
 const isOptionalStringArray = (value: unknown) =>
   value === undefined ||
   value === null ||
   (Array.isArray(value) && value.every((item) => typeof item === "string"));
+
+const getExerciseVideoEmbedUrl = (value: string | null | undefined) => {
+  if (!value) return null;
+
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:") return null;
+
+    const hostname = url.hostname.toLowerCase();
+    if (
+      hostname === "youtu.be" ||
+      hostname === "youtube.com" ||
+      hostname === "www.youtube.com" ||
+      hostname === "m.youtube.com"
+    ) {
+      const videoId =
+        hostname === "youtu.be"
+          ? url.pathname.split("/").filter(Boolean)[0]
+          : url.searchParams.get("v") ||
+            url.pathname.match(
+              /^\/(?:embed|shorts)\/([A-Za-z0-9_-]{11})\/?$/,
+            )?.[1];
+      return typeof videoId === "string" && /^[A-Za-z0-9_-]{11}$/.test(videoId)
+        ? `https://www.youtube-nocookie.com/embed/${videoId}`
+        : null;
+    }
+
+    if (
+      hostname === "vimeo.com" ||
+      hostname === "www.vimeo.com" ||
+      hostname === "player.vimeo.com"
+    ) {
+      const videoId =
+        hostname === "player.vimeo.com"
+          ? url.pathname.match(/^\/video\/(\d+)\/?$/)?.[1]
+          : url.pathname.match(/^\/(\d+)\/?$/)?.[1];
+      return typeof videoId === "string"
+        ? `https://player.vimeo.com/video/${videoId}`
+        : null;
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
+};
 
 const isSkill = (value: unknown): value is Skill => {
   if (typeof value !== "object" || value === null) return false;
@@ -36,7 +91,13 @@ const isSkill = (value: unknown): value is Skill => {
     Array.isArray(skill.categorias) &&
     skill.categorias.every((category) => typeof category === "string") &&
     isOptionalStringArray(skill.progresiones) &&
-    isOptionalStringArray(skill.variantes)
+    isOptionalStringArray(skill.variantes) &&
+    isOptionalStringArray(skill.beneficios) &&
+    isOptionalStringArray(skill.consejos) &&
+    isOptionalStringArray(skill.errores_comunes) &&
+    (skill.video_url === undefined ||
+      skill.video_url === null ||
+      typeof skill.video_url === "string")
   );
 };
 
@@ -57,6 +118,8 @@ const ExerciseDetailPage = () => {
   const [allExercises, setAllExercises] = useState<Skill[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [programs, setPrograms] = useState<TrainingProgram[]>([]);
+  const [programsError, setProgramsError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const [imageUnavailable, setImageUnavailable] = useState<string | null>(null);
 
@@ -130,6 +193,27 @@ const ExerciseDetailPage = () => {
     };
   }, [id, navigate, retryCount]);
 
+  useEffect(() => {
+    let active = true;
+    getPrograms()
+      .then((loadedPrograms) => {
+        if (active) setPrograms(loadedPrograms);
+      })
+      .catch((requestError: unknown) => {
+        if (active) {
+          setProgramsError(
+            requestError instanceof Error
+              ? requestError.message
+              : "No se pudieron cargar los programas relacionados.",
+          );
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const muscles = exercise?.musculos ?? [];
   const categories = exercise?.categorias ?? [];
   const resolveRelatedExercise = (name: string) => {
@@ -140,6 +224,12 @@ const ExerciseDetailPage = () => {
   };
   const progressions = exercise?.progresiones ?? [];
   const variations = exercise?.variantes ?? [];
+  const videoEmbedUrl = getExerciseVideoEmbedUrl(exercise?.video_url);
+  const relatedProgram = exercise
+    ? getProgramsForExercise(programs, {
+        name: exercise.nombre,
+      })[0]
+    : undefined;
   const relatedGroups: [string, string[]][] = [
     ["Progresiones", progressions],
     ["Variantes", variations],
@@ -284,6 +374,41 @@ const ExerciseDetailPage = () => {
               "No hay descripción disponible para este ejercicio."}
           </p>
 
+          {relatedProgram && (
+            <Link
+              to="/dashboard/programs"
+              state={{ programId: relatedProgram.id }}
+              className="mb-5 flex items-center justify-between gap-4 rounded-2xl border border-(--primary-color)/25 bg-(--primary-color)/[0.07] p-4 transition hover:border-(--primary-color)/50 hover:bg-(--primary-color)/10"
+            >
+              <span>
+                <span className="block text-[10px] font-bold uppercase tracking-[0.16em] text-(--primary-color)">
+                  Programa disponible
+                </span>
+                <span className="mt-1 block text-sm font-semibold text-white">
+                  Entrena para conseguir {relatedProgram.targetSkill}
+                </span>
+                <span className="mt-1 block text-xs text-white/55">
+                  {relatedProgram.name}
+                </span>
+              </span>
+              <span
+                aria-hidden="true"
+                className="shrink-0 text-lg text-(--primary-color)"
+              >
+                →
+              </span>
+            </Link>
+          )}
+          {programsError && (
+            <p
+              role="alert"
+              className="mb-5 rounded-xl border border-rose-300/20 bg-rose-300/10 px-4 py-3 text-xs text-rose-200"
+            >
+              No se pudieron consultar los programas relacionados:{" "}
+              {programsError}
+            </p>
+          )}
+
           <div className="grid gap-3 sm:grid-cols-2">
             <article className="rounded-2xl border border-white/8 bg-white/[0.035] p-4 sm:p-5">
               <div className="mb-3 flex items-center gap-2 text-(--primary-color)">
@@ -417,6 +542,88 @@ const ExerciseDetailPage = () => {
           </div>
         </div>
       </section>
+
+      {videoEmbedUrl && (
+        <section className="mt-8 overflow-hidden rounded-3xl border border-white/10 bg-white/[0.035]">
+          <div className="flex flex-wrap items-end justify-between gap-3 p-5 sm:p-6">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-(--primary-color)">
+                Aprende con una demostración
+              </p>
+              <h2 className="mt-2 text-xl font-bold text-white">
+                Video de {exercise.nombre}
+              </h2>
+            </div>
+            <span className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-white/55">
+              Técnica en movimiento
+            </span>
+          </div>
+          <iframe
+            src={videoEmbedUrl}
+            title={`Demostración de ${exercise.nombre}`}
+            loading="lazy"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allowFullScreen
+            className="aspect-video w-full border-t border-white/10 bg-black"
+          />
+        </section>
+      )}
+
+      {(exercise.beneficios?.length ||
+        exercise.consejos?.length ||
+        exercise.errores_comunes?.length) && (
+        <section className="mt-8 grid gap-4 md:grid-cols-3">
+          {[
+            {
+              title: "Beneficios",
+              entries: exercise.beneficios ?? [],
+              marker: "✦",
+              color: "text-(--primary-color)",
+              border: "border-(--primary-color)/15",
+            },
+            {
+              title: "Consejos técnicos",
+              entries: exercise.consejos ?? [],
+              marker: "✓",
+              color: "text-sky-300",
+              border: "border-sky-300/15",
+            },
+            {
+              title: "Errores frecuentes",
+              entries: exercise.errores_comunes ?? [],
+              marker: "!",
+              color: "text-amber-200",
+              border: "border-amber-200/15",
+            },
+          ]
+            .filter((group) => group.entries.length > 0)
+            .map((group) => (
+              <article
+                key={group.title}
+                className={`rounded-2xl border ${group.border} bg-white/[0.035] p-5`}
+              >
+                <h2 className={`flex items-center gap-2 text-sm font-bold ${group.color}`}>
+                  <span aria-hidden="true">{group.marker}</span>
+                  {group.title}
+                </h2>
+                <ul className="mt-4 space-y-3">
+                  {group.entries.map((entry, index) => (
+                    <li
+                      key={`${group.title}-${index}`}
+                      className="flex gap-2.5 text-sm leading-6 text-white/65"
+                    >
+                      <span className={`mt-0.5 font-bold ${group.color}`}>
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <span>{entry}</span>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+        </section>
+      )}
 
       {(progressions.length > 0 || variations.length > 0) && (
         <section className="mt-8">

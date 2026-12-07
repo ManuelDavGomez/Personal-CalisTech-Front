@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../shared/context/AuthContext";
 import { formatDuration, getWorkouts, type WorkoutRecord } from "../../shared/utils/workouts";
+import { getPrograms, type TrainingProgram } from "../../shared/utils/programs";
 
 const getDayKey = (date: Date) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
@@ -19,6 +20,9 @@ const DashboardHomePage = () => {
   const [workouts, setWorkouts] = useState<WorkoutRecord[]>([]);
   const [workoutsLoading, setWorkoutsLoading] = useState(true);
   const [workoutsError, setWorkoutsError] = useState<string | null>(null);
+  const [programs, setPrograms] = useState<TrainingProgram[]>([]);
+  const [programsLoading, setProgramsLoading] = useState(true);
+  const [programsError, setProgramsError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -35,6 +39,30 @@ const DashboardHomePage = () => {
       })
       .finally(() => {
         if (active) setWorkoutsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getPrograms()
+      .then((loadedPrograms) => {
+        if (active) setPrograms(loadedPrograms);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setProgramsError(
+            error instanceof Error
+              ? error.message
+              : "No se pudo cargar tu programa actual.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setProgramsLoading(false);
       });
 
     return () => {
@@ -114,6 +142,24 @@ const DashboardHomePage = () => {
     .filter(([, stats]) => stats.sets > 0)
     .sort((first, second) => second[1].sets - first[1].sets)[0];
   const recentWorkouts = orderedWorkouts.slice(0, 3);
+  const activePrograms = programs
+    .filter(
+      (program) =>
+        program.startedAt &&
+        program.phases.some((phase) => !phase.completed),
+    )
+    .sort(
+      (first, second) =>
+        Date.parse(second.startedAt ?? "") - Date.parse(first.startedAt ?? ""),
+    );
+  const currentProgram = activePrograms[0] ?? null;
+  const currentProgramPhase =
+    currentProgram?.phases.find((phase) => !phase.completed) ?? null;
+  const programProgress = currentProgram
+    ? (currentProgram.phases.filter((phase) => phase.completed).length /
+        currentProgram.phases.length) *
+      100
+    : 0;
   const hasLoadedStats = !workoutsLoading && !workoutsError;
   const metricValue = (value: string | number) =>
     hasLoadedStats ? value : "—";
@@ -227,6 +273,89 @@ const DashboardHomePage = () => {
             </div>
           </article>
         ))}
+      </section>
+
+      <section>
+        {programsLoading ? (
+          <article className="rounded-3xl border border-(--border-color) bg-(--secondary-color) p-5 text-sm text-(--subtext-color)">
+            Cargando tu programa actual…
+          </article>
+        ) : programsError ? (
+          <p
+            role="alert"
+            className="rounded-xl border border-rose-300/20 bg-rose-300/10 px-4 py-3 text-sm text-rose-200"
+          >
+            No se pudo cargar la información del programa: {programsError}
+          </p>
+        ) : currentProgram && currentProgramPhase ? (
+          <article className="relative overflow-hidden rounded-3xl border border-(--primary-color)/25 bg-gradient-to-br from-(--secondary-color) to-(--primary-color)/[0.08] p-5 sm:p-6">
+            <div className="pointer-events-none absolute -right-10 -top-20 size-56 rounded-full bg-(--primary-color)/10 blur-3xl" />
+            <div className="relative grid gap-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-(--primary-color)">
+                  Tu programa actual
+                </p>
+                <h2 className="mt-2 text-2xl font-bold text-white">
+                  {currentProgram.name}
+                </h2>
+                <p className="mt-1 text-sm text-(--subtext-color)">
+                  Objetivo: {currentProgram.targetSkill}
+                </p>
+                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                  <span className="text-(--subtext-color)">
+                    Progresión actual:{" "}
+                    <strong className="text-white">
+                      {currentProgramPhase.title}
+                    </strong>
+                  </span>
+                  <span className="text-(--subtext-color)">
+                    {currentProgram.phases.filter((phase) => phase.completed).length}
+                    /{currentProgram.phases.length} fases completadas
+                  </span>
+                  {activePrograms.length > 1 && (
+                    <span className="text-(--subtext-color)">
+                      Mostrando el programa que empezaste más recientemente
+                    </span>
+                  )}
+                </div>
+                <div className="mt-4 h-2 max-w-xl overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-(--primary-color) transition-[width]"
+                    style={{ width: `${programProgress}%` }}
+                  />
+                </div>
+              </div>
+              <Link
+                to="/dashboard/programs"
+                state={{ programId: currentProgram.id }}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-(--primary-color) px-5 py-3 text-sm font-bold text-black transition hover:brightness-110"
+              >
+                Ver progreso
+                <span aria-hidden="true">→</span>
+              </Link>
+            </div>
+          </article>
+        ) : (
+          <article className="flex flex-col items-start justify-between gap-4 rounded-3xl border border-(--border-color) bg-(--secondary-color) p-5 sm:flex-row sm:items-center sm:p-6">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-(--primary-color)">
+                Entrena con un objetivo
+              </p>
+              <h2 className="mt-2 text-lg font-bold text-white">
+                Todavía no tienes un programa activo
+              </h2>
+              <p className="mt-1 text-sm text-(--subtext-color)">
+                Elige una progresión de varias semanas para acercarte a una nueva habilidad.
+              </p>
+            </div>
+            <Link
+              to="/dashboard/programs"
+              className="shrink-0 rounded-xl border border-(--primary-color)/30 px-4 py-2.5 text-sm font-bold text-(--primary-color) transition hover:bg-(--primary-color)/10"
+            >
+              Explorar programas
+            </Link>
+          </article>
+        )}
       </section>
 
       <section className="grid gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.75fr)]">

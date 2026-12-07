@@ -209,6 +209,8 @@ const AdminRoutinesPage = () => {
       ...exercise,
       sets: 3,
       reps: 10,
+      targetType: "reps",
+      durationSeconds: 30,
     };
     updateDraft("exercises", [...draft.exercises, routineExercise]);
     setError(null);
@@ -216,7 +218,7 @@ const AdminRoutinesPage = () => {
 
   const updateExercise = (
     index: number,
-    field: "sets" | "reps",
+    field: "sets" | "reps" | "durationSeconds",
     value: number,
   ) => {
     if (!draft) return;
@@ -264,11 +266,17 @@ const AdminRoutinesPage = () => {
       const routineInput: RoutineInput = {
         name: draft.name,
         difficulty: draft.difficulty,
-        exercises: draft.exercises.map(({ id, sets, reps }) => ({
-          id,
-          sets,
-          reps,
-        })),
+        exercises: draft.exercises.map(
+          ({ id, sets, reps, targetType, durationSeconds }) => ({
+            id,
+            sets,
+            reps,
+            targetType: targetType ?? "reps",
+            ...(targetType === "duration"
+              ? { durationSeconds: durationSeconds ?? 30 }
+              : {}),
+          }),
+        ),
       };
       const savedRoutine = editingId
         ? await updateRoutine(editingId, routineInput)
@@ -333,7 +341,8 @@ const AdminRoutinesPage = () => {
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-(--subtext-color)">
             Crea y organiza sesiones con los ejercicios de la biblioteca,
-            indicando dificultad, series, repeticiones y descansos.
+            indicando dificultad, series y el objetivo de cada ejercicio
+            (repeticiones o segundos de aguante).
           </p>
         </div>
         {!draft && (
@@ -419,7 +428,8 @@ const AdminRoutinesPage = () => {
               <div>
                 <h3 className="font-bold text-white">Ejercicios de la rutina</h3>
                 <p className="mt-1 text-xs text-(--subtext-color)">
-                  Busca en la biblioteca y configura series y repeticiones.
+                  Busca en la biblioteca y configura series y repeticiones o
+                  tiempo de aguante para cada ejercicio.
                 </p>
               </div>
             </div>
@@ -570,17 +580,48 @@ const AdminRoutinesPage = () => {
                       />
                     </label>
                     <label className="text-[11px] text-(--subtext-color)">
-                      Repeticiones
+                      Tipo de objetivo
+                      <select
+                        value={exercise.targetType ?? "reps"}
+                        onChange={(event) => {
+                          const targetType = event.target.value as
+                            | "reps"
+                            | "duration";
+                          updateDraft(
+                            "exercises",
+                            draft.exercises.map((item, exerciseIndex) =>
+                              exerciseIndex === index
+                                ? { ...item, targetType }
+                                : item,
+                            ),
+                          );
+                        }}
+                        className="mt-1 block w-40 rounded-lg border border-(--border-color) bg-(--secondary-color) px-2 py-2 text-sm text-white"
+                      >
+                        <option value="reps">Repeticiones</option>
+                        <option value="duration">Mantener posición</option>
+                      </select>
+                    </label>
+                    <label className="text-[11px] text-(--subtext-color)">
+                      {exercise.targetType === "duration"
+                        ? "Segundos"
+                        : "Repeticiones"}
                       <input
                         type="number"
                         min={1}
-                        max={100}
+                        max={exercise.targetType === "duration" ? 600 : 100}
                         required
-                        value={exercise.reps}
+                        value={
+                          exercise.targetType === "duration"
+                            ? exercise.durationSeconds ?? 30
+                            : exercise.reps
+                        }
                         onChange={(event) =>
                           updateExercise(
                             index,
-                            "reps",
+                            exercise.targetType === "duration"
+                              ? "durationSeconds"
+                              : "reps",
                             Number(event.target.value),
                           )
                         }
@@ -679,7 +720,10 @@ const AdminRoutinesPage = () => {
                         {index + 1}. {exercise.name}
                       </span>
                       <span className="shrink-0 text-white">
-                        {exercise.sets} × {exercise.reps}
+                        {exercise.sets} ×{" "}
+                        {exercise.targetType === "duration"
+                          ? `${exercise.durationSeconds ?? 30} s`
+                          : `${exercise.reps} reps`}
                       </span>
                     </li>
                   ))}

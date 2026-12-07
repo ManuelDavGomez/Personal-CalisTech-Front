@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../../shared/utils/api";
+import {
+  getPrograms,
+  getProgramsForExercise,
+  type TrainingProgram,
+} from "../../shared/utils/programs";
 
 interface Skill {
   id: string;
@@ -8,6 +13,7 @@ interface Skill {
   musculos: string[];
   dificultad: string;
   url_img: string;
+  video_url?: string | null;
   categorias?: string[] | null;
   materiales?: string[] | null;
 }
@@ -49,20 +55,22 @@ const LibraryPage = () => {
   const [filtersError, setFiltersError] = useState<string | null>(null);
   const [text, setText] = useState<string | null>("");
   const [searchText, setSearchText] = useState<string | null>("");
+  const [programs, setPrograms] = useState<TrainingProgram[]>([]);
+  const [programsError, setProgramsError] = useState<string | null>(null);
 
   const navigate = useNavigate();
 
   const RayoIcon = () => (
     <svg
-      xmlns="http://w3.org"
+      xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 24 24"
       width="20"
       height="20"
       fill="none"
       stroke="currentColor"
-      stroke-width="1"
-      stroke-linecap="round"
-      stroke-linejoin="round"
+      strokeWidth="1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
     >
       <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
     </svg>
@@ -141,6 +149,27 @@ const LibraryPage = () => {
     };
 
     void loadFilters();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getPrograms()
+      .then((loadedPrograms) => {
+        if (active) setPrograms(loadedPrograms);
+      })
+      .catch((requestError: unknown) => {
+        if (active) {
+          setProgramsError(
+            requestError instanceof Error
+              ? requestError.message
+              : "No se pudieron cargar los programas relacionados.",
+          );
+        }
+      });
+
     return () => {
       active = false;
     };
@@ -325,73 +354,101 @@ const LibraryPage = () => {
       )}
 
       {error && <p role="alert">Error: {error}</p>}
+      {programsError && (
+        <p
+          role="alert"
+          className="mb-4 rounded-xl border border-rose-300/20 bg-rose-300/10 px-4 py-3 text-sm text-rose-200"
+        >
+          No se pudieron cargar los programas relacionados: {programsError}
+        </p>
+      )}
 
       {!cargando && !error && exercise.length === 0 && (
         <p>No hay ejercicios disponibles.</p>
       )}
 
       <article className="mt-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-        {exercise.slice(0, visibleCount).map((item) => (
-          <section
-            key={item.id}
-            onClick={() => navigate(`/dashboard/skills/${item.id}`)}
-            className="bordermy-2 rounded-lg bg-(--secondary-color) text-white border-(--border-color) cursor-pointer hover:border-(--primary-color) hover:border transition-all duration-300"
-          >
-            <img
-              src={item.url_img || "https://via.placeholder.com/150"}
-              alt={item.nombre}
-              className="w-full h-40 object-cover rounded-t-lg"
-            />
-            <section className="p-4">
-              <h2 className="text-2xl font-bold mb-2">
-                {item.nombre || "Skill sin nombre"}
-              </h2>
-              <p
-                className={`flex items-start gap-1 font-medium ${
-                  coloresDificultad[item.dificultad]?.clase || "text-gray-500"
-                }`}
-              >
-                <RayoIcon />
-                <span>{item.dificultad || "Sin descripción"}</span>
-              </p>
+        {exercise.slice(0, visibleCount).map((item) => {
+          const relatedProgram = getProgramsForExercise(programs, {
+            name: item.nombre,
+          })[0];
+          return (
+            <section
+              key={item.id}
+              onClick={() => navigate(`/dashboard/skills/${item.id}`)}
+              className="bordermy-2 rounded-lg bg-(--secondary-color) text-white border-(--border-color) cursor-pointer hover:border-(--primary-color) hover:border transition-all duration-300"
+            >
+              <img
+                src={item.url_img || "https://via.placeholder.com/150"}
+                alt={item.nombre}
+                className="w-full h-40 object-cover rounded-t-lg"
+              />
+              <section className="p-4">
+                <h2 className="text-2xl font-bold mb-2">
+                  {item.nombre || "Skill sin nombre"}
+                </h2>
+                <p
+                  className={`flex items-start gap-1 font-medium ${
+                    coloresDificultad[item.dificultad]?.clase || "text-gray-500"
+                  }`}
+                >
+                  <RayoIcon />
+                  <span>{item.dificultad || "Sin descripción"}</span>
+                </p>
+                {item.video_url && (
+                  <span className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-(--primary-color)/20 bg-(--primary-color)/5 px-2.5 py-1 text-[11px] font-semibold text-(--primary-color)">
+                    <span aria-hidden="true">▶</span>
+                    Video de muestra
+                  </span>
+                )}
 
-              <section className="flex flex-col w-full flex-wrap mt-2">
-                <ul>
-                  <li key={item.id}>
-                    <p className="text-base text-(--subtext-color) ">
-                      {item.musculos?.length
-                        ? item.musculos.join(", ")
-                        : "Sin músculos asociados"}
-                    </p>
-                  </li>
-                </ul>
-              </section>
+                <section className="mt-2 flex w-full flex-col flex-wrap">
+                  <p className="text-base text-(--subtext-color)">
+                    {item.musculos?.length
+                      ? item.musculos.join(", ")
+                      : "Sin músculos asociados"}
+                  </p>
+                </section>
 
-              <section className="mt-2">
-                <ul>
-                  <li key={item.id}>
-                    <section className="flex flex-wrap gap-2">
-                      {item.categorias?.length ? (
-                        item.categorias.map((categoria, index) => (
-                          <span
-                            key={index}
-                            className="bg-(--background-color) text-(--subtext-color) px-3 py-1 rounded-lg text-base inline-block"
-                          >
-                            {categoria}
-                          </span>
-                        ))
-                      ) : (
-                        <p className="text-base text-(--subtext-color)">
-                          Sin categorías asociadas
-                        </p>
-                      )}
-                    </section>
-                  </li>
-                </ul>
+                <section className="mt-2">
+                  <section className="flex flex-wrap gap-2">
+                    {item.categorias?.length ? (
+                      item.categorias.map((categoria, index) => (
+                        <span
+                          key={index}
+                          className="inline-block rounded-lg bg-(--background-color) px-3 py-1 text-base text-(--subtext-color)"
+                        >
+                          {categoria}
+                        </span>
+                      ))
+                    ) : (
+                      <p className="text-base text-(--subtext-color)">
+                        Sin categorías asociadas
+                      </p>
+                    )}
+                  </section>
+                </section>
+                {relatedProgram && (
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      navigate("/dashboard/programs", {
+                        state: { programId: relatedProgram.id },
+                      });
+                    }}
+                    className="mt-4 flex w-full items-center justify-between gap-2 rounded-xl border border-(--primary-color)/25 bg-(--primary-color)/[0.07] px-3 py-2.5 text-left text-xs font-bold text-(--primary-color) transition hover:border-(--primary-color)/50 hover:bg-(--primary-color)/10"
+                  >
+                    <span>
+                      Programa para {relatedProgram.targetSkill}
+                    </span>
+                    <span aria-hidden="true">→</span>
+                  </button>
+                )}
               </section>
             </section>
-          </section>
-        ))}
+          );
+        })}
       </article>
       {!cargando && !error && visibleCount < exercise.length && (
         <div className="mt-6 flex justify-center">
