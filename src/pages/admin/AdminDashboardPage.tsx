@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../shared/context/AuthContext";
 import { apiFetch } from "../../shared/utils/api";
+import {
+  getPrograms,
+  type TrainingProgram,
+} from "../../shared/utils/programs";
 
 type DifficultyTotal = {
   difficulty: string;
@@ -124,6 +128,10 @@ const AdminDashboardPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [programs, setPrograms] = useState<TrainingProgram[]>([]);
+  const [programsLoading, setProgramsLoading] = useState(true);
+  const [programsError, setProgramsError] = useState<string | null>(null);
+  const [programRefreshKey, setProgramRefreshKey] = useState(0);
 
   const loadStats = useCallback(async () => {
     setLoading(true);
@@ -168,6 +176,47 @@ const AdminDashboardPage = () => {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    setProgramsLoading(true);
+    setProgramsError(null);
+    getPrograms()
+      .then((loadedPrograms) => {
+        if (active) setPrograms(loadedPrograms);
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setProgramsError(
+            loadError instanceof Error
+              ? loadError.message
+              : "No se pudieron cargar los programas.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setProgramsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [programRefreshKey]);
+
+  const publishedPrograms = programs.filter((program) => program.isPublished);
+  const draftPrograms = programs.length - publishedPrograms.length;
+  const totalProgramPhases = programs.reduce(
+    (total, program) => total + program.phases.length,
+    0,
+  );
+  const programMetricsUnavailable = programsLoading || Boolean(programsError);
+  const programDifficultyCounts = ["Principiante", "Intermedio", "Avanzado"].map(
+    (difficulty) => ({
+      difficulty,
+      total: programs.filter((program) => program.difficulty === difficulty)
+        .length,
+    }),
+  );
+
   return (
     <div className="space-y-8">
       <section className="relative isolate overflow-hidden rounded-3xl border border-(--border-color) bg-(--secondary-color) px-6 py-7 sm:px-9 sm:py-9">
@@ -197,31 +246,37 @@ const AdminDashboardPage = () => {
             <span
               className={`inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium ${
                 error
+                  || programsError
                   ? "border-red-400/20 bg-red-400/5 text-red-300"
                   : "border-emerald-400/20 bg-emerald-400/5 text-emerald-300"
               }`}
             >
               <span
                 className={`size-1.5 rounded-full ${
-                  error ? "bg-red-400" : "bg-emerald-400"
+                  error || programsError ? "bg-red-400" : "bg-emerald-400"
                 }`}
               />
-              {error
+              {error || programsError
                 ? "Conexión con errores"
-                : loading && !stats
+                : (loading && !stats) || programsLoading
                   ? "Conectando…"
                   : "Datos conectados"}
             </span>
             <button
               type="button"
-              onClick={() => void loadStats()}
-              disabled={loading}
+              onClick={() => {
+                void loadStats();
+                setProgramRefreshKey((current) => current + 1);
+              }}
+              disabled={loading || programsLoading}
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-(--border-color) bg-(--tertiary-color) px-4 py-2.5 text-xs font-semibold text-(--text-color) transition hover:border-(--primary-color)/40 hover:text-white disabled:cursor-wait disabled:opacity-60"
             >
               <svg
                 viewBox="0 0 24 24"
                 fill="none"
-                className={`size-4 ${loading ? "animate-spin" : ""}`}
+                className={`size-4 ${
+                  loading || programsLoading ? "animate-spin" : ""
+                }`}
                 aria-hidden="true"
               >
                 <path
@@ -232,7 +287,7 @@ const AdminDashboardPage = () => {
                   strokeLinejoin="round"
                 />
               </svg>
-              {loading ? "Actualizando" : "Actualizar"}
+              {loading || programsLoading ? "Actualizando" : "Actualizar"}
             </button>
           </div>
         </div>
@@ -320,6 +375,194 @@ const AdminDashboardPage = () => {
             </svg>
           }
         />
+      </section>
+
+      <section aria-label="Resumen de programas" className="space-y-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-(--primary-color)">
+              Entrenamiento guiado
+            </p>
+            <h2 className="mt-2 text-xl font-bold text-(--text-color)">
+              Programas y progresiones
+            </h2>
+            <p className="mt-1 text-xs text-(--subtext-color)">
+              Estado del catálogo de planes de habilidad.
+            </p>
+          </div>
+          <Link
+            to="/admin/programs"
+            className="rounded-lg border border-(--border-color) px-3 py-2 text-xs font-semibold text-(--text-color) transition hover:border-(--primary-color)/40 hover:text-white"
+          >
+            Gestionar programas <span aria-hidden="true">→</span>
+          </Link>
+        </div>
+
+        {programsError && (
+          <div
+            className="flex flex-col gap-3 rounded-xl border border-red-400/20 bg-red-400/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+            role="alert"
+          >
+            <p className="text-sm text-red-200">{programsError}</p>
+            <button
+              type="button"
+              onClick={() => setProgramRefreshKey((current) => current + 1)}
+              className="shrink-0 text-left text-xs font-bold text-red-200 underline decoration-red-200/40 underline-offset-4 hover:text-white"
+            >
+              Reintentar
+            </button>
+          </div>
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <MetricCard
+            label="Programas"
+            value={
+              programMetricsUnavailable ? "—" : formatNumber(programs.length)
+            }
+            helper="Planes creados en el catálogo"
+            accent="bg-indigo-400/15"
+            icon={
+              <svg viewBox="0 0 24 24" fill="none" className="size-5" aria-hidden="true">
+                <path d="m12 3 8.5 4.5L12 12 3.5 7.5 12 3Zm-8.5 9L12 16.5l8.5-4.5M3.5 16.5 12 21l8.5-4.5" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+              </svg>
+            }
+          />
+          <MetricCard
+            label="Publicados"
+            value={
+              programMetricsUnavailable
+                ? "—"
+                : formatNumber(publishedPrograms.length)
+            }
+            helper="Disponibles para entrenar"
+            accent="bg-emerald-400/15"
+            icon={
+              <svg viewBox="0 0 24 24" fill="none" className="size-5" aria-hidden="true">
+                <path d="m5 12 4 4L19 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            }
+          />
+          <MetricCard
+            label="Borradores"
+            value={
+              programMetricsUnavailable ? "—" : formatNumber(draftPrograms)
+            }
+            helper="Pendientes de publicación"
+            accent="bg-amber-400/15"
+            icon={
+              <svg viewBox="0 0 24 24" fill="none" className="size-5" aria-hidden="true">
+                <path d="M12 8v4m0 4h.01M10.3 3.9 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3l-7.5-13.1a2 2 0 0 0-3.4 0Z" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            }
+          />
+          <MetricCard
+            label="Progresiones"
+            value={
+              programMetricsUnavailable
+                ? "—"
+                : formatNumber(totalProgramPhases)
+            }
+            helper="Etapas configuradas en total"
+            accent="bg-violet-400/15"
+            icon={
+              <svg viewBox="0 0 24 24" fill="none" className="size-5" aria-hidden="true">
+                <path d="M5 19V5m0 14h14M9 15l3-3 2 2 5-6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            }
+          />
+        </div>
+
+        <div className="grid gap-5 lg:grid-cols-[1.35fr_0.65fr]">
+          <article className="rounded-2xl border border-(--border-color) bg-(--secondary-color) p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-(--primary-color)">
+                  Catálogo
+                </p>
+                <h3 className="mt-2 text-lg font-bold text-(--text-color)">
+                  Programas recientes
+                </h3>
+              </div>
+              <Link
+                to="/admin/programs"
+                className="shrink-0 text-xs font-bold text-(--primary-color) transition hover:text-white"
+              >
+                Ver todos <span aria-hidden="true">→</span>
+              </Link>
+            </div>
+            {programs.length > 0 ? (
+              <div className="mt-4 divide-y divide-(--border-color)">
+                {programs.slice(0, 4).map((program) => (
+                  <div
+                    key={program.id}
+                    className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-(--text-color)">
+                        {program.name}
+                      </p>
+                      <p className="mt-1 truncate text-xs text-(--subtext-color)">
+                        {program.targetSkill} · {program.difficulty}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2 text-[10px]">
+                      <span className="text-(--subtext-color)">
+                        {program.phases.length}{" "}
+                        {program.phases.length === 1 ? "progresión" : "progresiones"}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2.5 py-1 font-semibold ${
+                          program.isPublished
+                            ? "border-lime-300/20 bg-lime-300/10 text-lime-200"
+                            : "border-amber-300/20 bg-amber-300/10 text-amber-200"
+                        }`}
+                      >
+                        {program.isPublished ? "Publicado" : "Borrador"}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-4 rounded-xl border border-dashed border-(--border-color) px-4 py-6 text-center text-sm text-(--subtext-color)">
+                {programsLoading
+                  ? "Cargando programas…"
+                  : "Aún no hay programas en el catálogo."}
+              </p>
+            )}
+          </article>
+
+          <article className="rounded-2xl border border-(--border-color) bg-(--secondary-color) p-5 sm:p-6">
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-(--primary-color)">
+              Dificultad
+            </p>
+            <h3 className="mt-2 text-lg font-bold text-(--text-color)">
+              Programas por nivel
+            </h3>
+            <div className="mt-4 space-y-3">
+              {programDifficultyCounts.map(({ difficulty, total }) => (
+                <div
+                  key={difficulty}
+                  className="flex items-center justify-between rounded-xl border border-(--border-color) bg-(--tertiary-color) px-4 py-3"
+                >
+                  <span className="text-sm font-medium text-(--text-color)">
+                    {difficulty}
+                  </span>
+                  <span className="text-sm font-bold text-(--primary-color)">
+                    {programMetricsUnavailable ? "—" : formatNumber(total)}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <Link
+              to="/admin/programs"
+              className="mt-5 inline-flex items-center gap-2 text-xs font-bold text-(--primary-color) transition hover:text-white"
+            >
+              Crear o editar programas <span aria-hidden="true">→</span>
+            </Link>
+          </article>
+        </div>
       </section>
 
       <section className="grid gap-5 xl:grid-cols-[1.05fr_1.4fr]">
@@ -472,7 +715,7 @@ const AdminDashboardPage = () => {
             Sigue construyendo Routesthenics
           </h2>
         </div>
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <Link
             to="/admin/library"
             className="group flex items-center gap-4 rounded-2xl border border-(--border-color) bg-(--tertiary-color) p-5 transition hover:border-(--primary-color)/40 hover:bg-(--secondary-color)"
@@ -484,10 +727,31 @@ const AdminDashboardPage = () => {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-bold text-(--text-color)">
-                Añadir ejercicio
+                Abrir biblioteca
               </span>
               <span className="mt-1 block text-xs text-(--subtext-color)">
-                Amplía y organiza la biblioteca de movimientos.
+                Explora, edita y añade ejercicios al catálogo.
+              </span>
+            </span>
+            <span className="text-lg text-(--subtext-color) transition group-hover:translate-x-1 group-hover:text-(--primary-color)" aria-hidden="true">
+              →
+            </span>
+          </Link>
+          <Link
+            to="/admin/programs"
+            className="group flex items-center gap-4 rounded-2xl border border-(--border-color) bg-(--tertiary-color) p-5 transition hover:border-(--primary-color)/40 hover:bg-(--secondary-color)"
+          >
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-(--primary-color)/10 text-(--primary-color)">
+              <svg viewBox="0 0 24 24" fill="none" className="size-5" aria-hidden="true">
+                <path d="m12 3 8.5 4.5L12 12 3.5 7.5 12 3Zm-8.5 9L12 16.5l8.5-4.5M3.5 16.5 12 21l8.5-4.5" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+              </svg>
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-(--text-color)">
+                Gestionar programas
+              </span>
+              <span className="mt-1 block text-xs text-(--subtext-color)">
+                Publica planes y organiza sus progresiones.
               </span>
             </span>
             <span className="text-lg text-(--subtext-color) transition group-hover:translate-x-1 group-hover:text-(--primary-color)" aria-hidden="true">

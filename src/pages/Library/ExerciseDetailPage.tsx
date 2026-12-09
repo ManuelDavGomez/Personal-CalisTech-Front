@@ -7,109 +7,12 @@ import {
   type TrainingProgram,
 } from "../../shared/utils/programs";
 import useDocumentTitle from "../../shared/hooks/useDocumentTitle";
-
-interface Skill {
-  id: string | number;
-  nombre: string;
-  musculos: string[];
-  dificultad: string;
-  url_img: string;
-  categorias: string[];
-  descripcion?: string;
-  pasos?: string[];
-  materiales?: string[];
-  progresiones?: string[];
-  variantes?: string[];
-  video_url?: string | null;
-  beneficios?: string[];
-  consejos?: string[];
-  errores_comunes?: string[];
-}
-
-const isOptionalStringArray = (value: unknown) =>
-  value === undefined ||
-  value === null ||
-  (Array.isArray(value) && value.every((item) => typeof item === "string"));
-
-const getExerciseVideoEmbedUrl = (value: string | null | undefined) => {
-  if (!value) return null;
-
-  try {
-    const url = new URL(value);
-    if (url.protocol !== "https:") return null;
-
-    const hostname = url.hostname.toLowerCase();
-    if (
-      hostname === "youtu.be" ||
-      hostname === "youtube.com" ||
-      hostname === "www.youtube.com" ||
-      hostname === "m.youtube.com"
-    ) {
-      const videoId =
-        hostname === "youtu.be"
-          ? url.pathname.split("/").filter(Boolean)[0]
-          : url.searchParams.get("v") ||
-            url.pathname.match(
-              /^\/(?:embed|shorts)\/([A-Za-z0-9_-]{11})\/?$/,
-            )?.[1];
-      return typeof videoId === "string" && /^[A-Za-z0-9_-]{11}$/.test(videoId)
-        ? `https://www.youtube-nocookie.com/embed/${videoId}`
-        : null;
-    }
-
-    if (
-      hostname === "vimeo.com" ||
-      hostname === "www.vimeo.com" ||
-      hostname === "player.vimeo.com"
-    ) {
-      const videoId =
-        hostname === "player.vimeo.com"
-          ? url.pathname.match(/^\/video\/(\d+)\/?$/)?.[1]
-          : url.pathname.match(/^\/(\d+)\/?$/)?.[1];
-      return typeof videoId === "string"
-        ? `https://player.vimeo.com/video/${videoId}`
-        : null;
-    }
-
-    return null;
-  } catch {
-    return null;
-  }
-};
-
-const isSkill = (value: unknown): value is Skill => {
-  if (typeof value !== "object" || value === null) return false;
-
-  const skill = value as Record<string, unknown>;
-  return (
-    (typeof skill.id === "string" || typeof skill.id === "number") &&
-    typeof skill.nombre === "string" &&
-    typeof skill.dificultad === "string" &&
-    typeof skill.url_img === "string" &&
-    Array.isArray(skill.musculos) &&
-    skill.musculos.every((muscle) => typeof muscle === "string") &&
-    Array.isArray(skill.categorias) &&
-    skill.categorias.every((category) => typeof category === "string") &&
-    isOptionalStringArray(skill.progresiones) &&
-    isOptionalStringArray(skill.variantes) &&
-    isOptionalStringArray(skill.beneficios) &&
-    isOptionalStringArray(skill.consejos) &&
-    isOptionalStringArray(skill.errores_comunes) &&
-    (skill.video_url === undefined ||
-      skill.video_url === null ||
-      typeof skill.video_url === "string")
-  );
-};
-
-const difficultyStyles: Record<string, string> = {
-  Principiante: "border-lime-300/25 bg-lime-300/10 text-lime-200",
-  Intermedio: "border-sky-300/25 bg-sky-300/10 text-sky-300",
-  Avanzado: "border-amber-300/25 bg-amber-300/10 text-amber-200",
-  SuperAvanzado: "border-purple-300/25 bg-purple-300/10 text-purple-200",
-  Elite: "border-yellow-300/25 bg-yellow-300/10 text-yellow-200",
-  Inhumano: "border-pink-300/25 bg-pink-300/10 text-pink-200",
-  Imposible: "border-red-300/25 bg-red-300/10 text-red-200",
-};
+import {
+  difficultyStyles,
+  isSkill,
+  type Skill,
+} from "./exercise-detail/exerciseDetailData";
+import ExerciseDetailSupplementarySections from "./exercise-detail/ExerciseDetailSupplementarySections";
 
 const ExerciseDetailPage = () => {
   const { id } = useParams<{ id: string }>();
@@ -216,24 +119,11 @@ const ExerciseDetailPage = () => {
 
   const muscles = exercise?.musculos ?? [];
   const categories = exercise?.categorias ?? [];
-  const resolveRelatedExercise = (name: string) => {
-    const normalizedName = name.trim().toLocaleLowerCase();
-    return allExercises.find(
-      (item) => item.nombre.trim().toLocaleLowerCase() === normalizedName,
-    );
-  };
-  const progressions = exercise?.progresiones ?? [];
-  const variations = exercise?.variantes ?? [];
-  const videoEmbedUrl = getExerciseVideoEmbedUrl(exercise?.video_url);
   const relatedProgram = exercise
     ? getProgramsForExercise(programs, {
         name: exercise.nombre,
       })[0]
     : undefined;
-  const relatedGroups: [string, string[]][] = [
-    ["Progresiones", progressions],
-    ["Variantes", variations],
-  ];
   const difficultyClass = exercise
     ? (difficultyStyles[exercise.dificultad] ??
       "border-white/10 bg-white/5 text-white/70")
@@ -297,7 +187,7 @@ const ExerciseDetailPage = () => {
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-6 lg:pt-10 ">
+    <main className="mx-auto max-w-4xl px-4 pb-16 pt-6 sm:px-6 lg:pt-10 ">
       <nav
         aria-label="Ruta de navegación"
         className="mb-8 flex items-center gap-2 text-sm"
@@ -316,8 +206,8 @@ const ExerciseDetailPage = () => {
         </span>
       </nav>
 
-      <section className="grid items-stretch gap-7 lg:grid-cols-[1.08fr_0.92fr] lg:gap-10">
-        <div className="group relative min-h-80 overflow-hidden rounded-4xl border border-white/10 bg-[#191a16] shadow-2xl shadow-black/30 sm:min-h-110">
+      <section className="grid items-stretch gap-7">
+        <div className="group relative min-h-30 overflow-hidden rounded-4xl border border-white/10 bg-[#191a16] shadow-2xl shadow-black/30 sm:min-h-110">
           {imageUnavailable !== exercise.url_img && exercise.url_img ? (
             <img
               src={exercise.url_img}
@@ -507,8 +397,8 @@ const ExerciseDetailPage = () => {
               {exercise.materiales && exercise.materiales.length > 0 ? (
                 exercise.materiales.map((equip, index) => (
                   <li key={index} className="flex items-start gap-2">
-                    <span className="mt-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-(--primary-color) text-xs font-semibold text-black">
-                      {index + 1}
+                    <span className="mt-1 inline-flex items-center justify-center rounded-full text-xs font-extrabold text-(--primary-color)">
+                      --
                     </span>
                     <p>{equip}</p>
                   </li>
@@ -529,8 +419,8 @@ const ExerciseDetailPage = () => {
               {exercise.pasos && exercise.pasos.length > 0 ? (
                 exercise.pasos.map((step, index) => (
                   <li key={index} className="flex items-start gap-2">
-                    <span className="mt-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-(--primary-color) text-xs font-semibold text-black">
-                      {index + 1}
+                    <span className="mt-1 inline-flex h-5 w-5 items-center justify-center rounded-full text-xs font-extrabold text-(--primary-color)">
+                      --
                     </span>
                     <p>{step}</p>
                   </li>
@@ -543,188 +433,10 @@ const ExerciseDetailPage = () => {
         </div>
       </section>
 
-      {videoEmbedUrl && (
-        <section className="mt-8 overflow-hidden rounded-3xl border border-white/10 bg-white/[0.035]">
-          <div className="flex flex-wrap items-end justify-between gap-3 p-5 sm:p-6">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-(--primary-color)">
-                Aprende con una demostración
-              </p>
-              <h2 className="mt-2 text-xl font-bold text-white">
-                Video de {exercise.nombre}
-              </h2>
-            </div>
-            <span className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-white/55">
-              Técnica en movimiento
-            </span>
-          </div>
-          <iframe
-            src={videoEmbedUrl}
-            title={`Demostración de ${exercise.nombre}`}
-            loading="lazy"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-            referrerPolicy="strict-origin-when-cross-origin"
-            allowFullScreen
-            className="aspect-video w-full border-t border-white/10 bg-black"
-          />
-        </section>
-      )}
-
-      {(exercise.beneficios?.length ||
-        exercise.consejos?.length ||
-        exercise.errores_comunes?.length) && (
-        <section className="mt-8 grid gap-4 md:grid-cols-3">
-          {[
-            {
-              title: "Beneficios",
-              entries: exercise.beneficios ?? [],
-              marker: "✦",
-              color: "text-(--primary-color)",
-              border: "border-(--primary-color)/15",
-            },
-            {
-              title: "Consejos técnicos",
-              entries: exercise.consejos ?? [],
-              marker: "✓",
-              color: "text-sky-300",
-              border: "border-sky-300/15",
-            },
-            {
-              title: "Errores frecuentes",
-              entries: exercise.errores_comunes ?? [],
-              marker: "!",
-              color: "text-amber-200",
-              border: "border-amber-200/15",
-            },
-          ]
-            .filter((group) => group.entries.length > 0)
-            .map((group) => (
-              <article
-                key={group.title}
-                className={`rounded-2xl border ${group.border} bg-white/[0.035] p-5`}
-              >
-                <h2 className={`flex items-center gap-2 text-sm font-bold ${group.color}`}>
-                  <span aria-hidden="true">{group.marker}</span>
-                  {group.title}
-                </h2>
-                <ul className="mt-4 space-y-3">
-                  {group.entries.map((entry, index) => (
-                    <li
-                      key={`${group.title}-${index}`}
-                      className="flex gap-2.5 text-sm leading-6 text-white/65"
-                    >
-                      <span className={`mt-0.5 font-bold ${group.color}`}>
-                        {String(index + 1).padStart(2, "0")}
-                      </span>
-                      <span>{entry}</span>
-                    </li>
-                  ))}
-                </ul>
-              </article>
-            ))}
-        </section>
-      )}
-
-      {(progressions.length > 0 || variations.length > 0) && (
-        <section className="mt-8">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-(--primary-color) ">
-            Sigue explorando
-          </p>
-          <h2 className="mt-2 text-2xl font-bold text-white">
-            Progresiones y variantes
-          </h2>
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
-            {relatedGroups.map(([title, relatedExercises]) => (
-              <article
-                key={title}
-                className="rounded-3xl border border-white/8 bg-linear-to-br from-white/[0.06] to-white/[0.02] p-5 sm:p-6"
-              >
-                <h3 className="text-lg font-semibold text-white">{title}</h3>
-                {relatedExercises.length > 0 ? (
-                  <ul className="mt-4 space-y-3">
-                    {relatedExercises.map((name, index) => {
-                      const relatedExercise = resolveRelatedExercise(name);
-                      const className =
-                        "flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm transition " +
-                        (relatedExercise
-                          ? "border-lime-300/15 bg-lime-300/5 text-white hover:border-lime-300/40 hover:bg-lime-300/10 focus-visible:outline-2 focus-visible:outline-(--primary-color)"
-                          : "cursor-not-allowed border-white/5 bg-black/10 text-white/40");
-
-                      return (
-                        <li key={`${name}-${index}`}>
-                          {relatedExercise ? (
-                            <Link
-                              to={`/dashboard/skills/${relatedExercise.id}`}
-                              className={className}
-                            >
-                              <span>{name}</span>
-                              <span
-                                aria-hidden="true"
-                                className="text-(--primary-color)"
-                              >
-                                →
-                              </span>
-                            </Link>
-                          ) : (
-                            <span
-                              aria-disabled="true"
-                              title="La ficha de esta skill todavía no está disponible."
-                              className={className}
-                            >
-                              <span>{name}</span>
-                              <span className="shrink-0 text-xs">
-                                No disponible
-                              </span>
-                            </span>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : (
-                  <p className="mt-4 text-sm text-white/45">
-                    No hay {title.toLocaleLowerCase()} registradas.
-                  </p>
-                )}
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section className="mt-8 grid gap-4 rounded-3xl border border-white/8 bg-linear-to-r from-white/4.5 to-transparent p-5 sm:grid-cols-[1fr_auto] sm:items-center sm:p-7">
-        <div>
-          <p className="mb-1 text-xs font-semibold uppercase tracking-[0.2em] text-(--primary-color)">
-            Información de la ficha
-          </p>
-          <h2 className="mb-1 text-lg font-semibold text-white">
-            Entrena con control, progresa con constancia
-          </h2>
-          <p className="max-w-2xl text-sm leading-6 text-white/50">
-            Esta página muestra los datos disponibles para el ejercicio.
-          </p>
-        </div>
-        <Link
-          to="/dashboard/skills"
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-(--primary-color) px-5 py-3 text-sm font-bold text-black transition hover:brightness-110"
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            className="h-4 w-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="m15 18-6-6 6-6M9 12h11"
-            />
-          </svg>
-          Volver a biblioteca
-        </Link>
-      </section>
+      <ExerciseDetailSupplementarySections
+        exercise={exercise}
+        allExercises={allExercises}
+      />
     </main>
   );
 };

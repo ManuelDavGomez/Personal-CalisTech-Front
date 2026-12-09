@@ -215,3 +215,12 @@ export const resetProgram = async (programId: string): Promise<void> => {
     ),
   );
 };
+
+export const leaveProgram = async (programId: string): Promise<void> => {
+  await readResponse(
+    await apiFetch(
+      `/programs/${encodeURIComponent(programId)}/enrollment`,
+      { method: "DELETE" },
+    ),
+  );
+};
