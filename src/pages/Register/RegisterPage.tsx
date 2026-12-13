@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../shared/context/AuthContext";
 import { apiFetch } from "../../shared/utils/api";
 import useDocumentTitle from "../../shared/hooks/useDocumentTitle";
+import { registerSchema } from "../../shared/schemas/auth";
 
 const RegisterPage = () => {
   const [formData, setFormData] = useState({
@@ -37,12 +38,18 @@ const RegisterPage = () => {
     setErrorMessage("");
     setSuccessMessage("");
 
+    const validation = registerSchema.safeParse(formData);
+    if (!validation.success) {
+      setErrorMessage(validation.error.issues[0]?.message ?? "Datos inválidos");
+      return;
+    }
+
     const response = await apiFetch("/auth/register", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(formData),
+      body: JSON.stringify(validation.data),
     });
 
     if (response.ok) {
@@ -122,7 +129,7 @@ const RegisterPage = () => {
             <form className="space-y-6" onSubmit={handleRegister}>
               <div>
                 <label
-                  htmlFor="email"
+                  htmlFor="username"
                   className="mb-3 block text-sm font-medium text-slate-300"
                 >
                   Nombre de Usuario
@@ -151,6 +158,7 @@ const RegisterPage = () => {
                     className="w-full  text-(--text-color) shadow-sm outline-none"
                     value={formData.username}
                     onChange={handleChange}
+                    required
                   />
                 </section>
               </div>
@@ -186,6 +194,7 @@ const RegisterPage = () => {
                     className="w-full  text-(--text-color) shadow-sm outline-none"
                     value={formData.email}
                     onChange={handleChange}
+                    required
                   />
                 </section>
               </div>
