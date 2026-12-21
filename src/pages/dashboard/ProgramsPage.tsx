@@ -11,11 +11,13 @@ import {
   type TrainingProgram,
 } from "../../shared/utils/programs";
 import useDocumentTitle from "../../shared/hooks/useDocumentTitle";
+import { useContentUpdates } from "../../shared/context/contentUpdates";
 
 
 const ProgramsPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { isNewProgram } = useContentUpdates();
   const [programs, setPrograms] = useState<TrainingProgram[]>([]);
   const [selectedProgramId, setSelectedProgramId] = useState<string | null>(() =>
     typeof location.state === "object" &&
@@ -255,8 +257,13 @@ const ProgramsPage = () => {
                   <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-(--primary-color)">
                     Objetivo · {program.targetSkill}
                   </span>
-                  <span className="mt-2 text-xl font-bold text-white">
+                  <span className="mt-2 flex flex-wrap items-center gap-2 text-xl font-bold text-white">
                     {program.name}
+                    {isNewProgram(program.id) && (
+                      <span className="rounded-full border border-(--primary-color)/25 bg-(--primary-color)/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-(--primary-color)">
+                        Nuevo
+                      </span>
+                    )}
                   </span>
                   <span className="mt-2 line-clamp-3 text-sm leading-6 text-(--subtext-color)">
                     {program.description}

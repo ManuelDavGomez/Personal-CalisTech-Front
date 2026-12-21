@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../../shared/utils/api";
+import { useContentUpdates } from "../../shared/context/contentUpdates";
 import {
   getPrograms,
   getProgramsForExercise,
@@ -59,6 +60,7 @@ const LibraryPage = () => {
   const [programsError, setProgramsError] = useState<string | null>(null);
 
   const navigate = useNavigate();
+  const { isNewExercise } = useContentUpdates();
 
   const RayoIcon = () => (
     <svg
@@ -384,8 +386,13 @@ const LibraryPage = () => {
                 className="w-full h-40 object-cover rounded-t-lg"
               />
               <section className="p-4">
-                <h2 className="text-2xl font-bold mb-2">
+                <h2 className="mb-2 flex flex-wrap items-center gap-2 text-2xl font-bold">
                   {item.nombre || "Skill sin nombre"}
+                  {isNewExercise(item.id) && (
+                    <span className="rounded-full border border-(--primary-color)/25 bg-(--primary-color)/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-(--primary-color)">
+                      Nuevo
+                    </span>
+                  )}
                 </h2>
                 <p
                   className={`flex items-start gap-1 font-medium ${

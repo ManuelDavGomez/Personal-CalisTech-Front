@@ -31,6 +31,7 @@ export interface TrainingProgram {
   difficulty: string;
   coverImageUrl: string;
   isPublished: boolean;
+  publishedAt: string | null;
   weeks: number;
   phases: ProgramPhase[];
   startedAt: string | null;
@@ -123,6 +124,7 @@ const isTrainingProgram = (value: unknown): value is TrainingProgram => {
     typeof program.difficulty === "string" &&
     typeof program.coverImageUrl === "string" &&
     typeof program.isPublished === "boolean" &&
+    (program.publishedAt === null || typeof program.publishedAt === "string") &&
     Number.isInteger(program.weeks) &&
     (program.startedAt === null || typeof program.startedAt === "string") &&
     Array.isArray(program.phases) &&

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "../../shared/context/AuthContext";
+import { useContentUpdates } from "../../shared/context/contentUpdates";
 import { formatDuration } from "../../shared/utils/workouts";
 import {
   formatWorkoutDate,
@@ -9,6 +10,8 @@ import {
 
 const DashboardHomePage = () => {
   const { user } = useAuth();
+  const { updates, loading: updatesLoading, error: updatesError, markAsRead } =
+    useContentUpdates();
   const displayName = user?.username || user?.email?.split("@")[0] || "atleta";
   const {
     workouts,
@@ -111,6 +114,90 @@ const DashboardHomePage = () => {
             </div>
           </article>
         ))}
+      </section>
+
+      <section>
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-(--primary-color)">
+              Recién publicado
+            </p>
+            <h2 className="mt-2 text-xl font-bold text-(--text-color)">
+              Lo nuevo
+            </h2>
+            <p className="mt-1 text-xs text-(--subtext-color)">
+              Ejercicios y programas de los últimos 7 días.
+            </p>
+          </div>
+          {updates.length > 0 && (
+            <span className="rounded-full border border-(--primary-color)/20 bg-(--primary-color)/10 px-3 py-1 text-xs font-bold text-(--primary-color)">
+              {updates.length} {updates.length === 1 ? "novedad" : "novedades"}
+            </span>
+          )}
+        </div>
+        {updatesError && (
+          <p
+            role="alert"
+            className="mb-4 rounded-xl border border-rose-300/20 bg-rose-300/10 px-4 py-3 text-sm text-rose-200"
+          >
+            No se pudieron cargar las novedades: {updatesError}
+          </p>
+        )}
+        {updatesLoading ? (
+          <p className="rounded-2xl border border-(--border-color) bg-(--secondary-color) p-5 text-sm text-(--subtext-color)">
+            Buscando ejercicios y programas nuevos…
+          </p>
+        ) : updates.length > 0 ? (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {updates.map((update) => (
+              <Link
+                key={update.key}
+                to={
+                  update.kind === "program"
+                    ? "/dashboard/programs"
+                    : `/dashboard/skills/${update.id}`
+                }
+                state={
+                  update.kind === "program"
+                    ? { programId: update.id }
+                    : undefined
+                }
+                onClick={() => markAsRead(update.key)}
+                className="group flex items-start gap-4 rounded-2xl border border-(--border-color) bg-(--secondary-color) p-4 transition hover:-translate-y-0.5 hover:border-(--primary-color)/40"
+              >
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-(--primary-color)/15 bg-(--primary-color)/[0.07] text-lg text-(--primary-color)">
+                  {update.kind === "program" ? "↗" : "＋"}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full border border-(--primary-color)/25 bg-(--primary-color)/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-(--primary-color)">
+                      Nuevo
+                    </span>
+                    <span className="text-[10px] font-medium text-(--subtext-color)">
+                      {update.kind === "program" ? "Programa" : "Ejercicio"}
+                    </span>
+                  </span>
+                  <span className="mt-2 block truncate font-semibold text-white group-hover:text-(--primary-color)">
+                    {update.title}
+                  </span>
+                  <span className="mt-1 block text-[11px] text-(--subtext-color)">
+                    {new Date(update.createdAt).toLocaleDateString("es-ES", {
+                      day: "numeric",
+                      month: "long",
+                    })}
+                    <span className="px-1.5">·</span>
+                    Ver {update.kind === "program" ? "programa" : "ejercicio"} →
+                  </span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <article className="rounded-2xl border border-dashed border-(--border-color) bg-(--secondary-color)/50 p-5 text-sm text-(--subtext-color)">
+            Cuando se publique un ejercicio o programa, aparecerá aquí durante
+            7 días.
+          </article>
+        )}
       </section>
 
       <section>
